@@ -1,37 +1,56 @@
-# 密钥与本地配置（绝不入库）
-.env
-.env.*
-!.env.example
-*.key
-*.pem
-secrets.*
-
-# Python
-__pycache__/
-*.py[cod]
+# ---- 公共排除（整理时统一生成） ----
+# ---- 依赖与虚拟环境 ----
+node_modules/
+.pnpm-store/
 .venv/
 venv/
-.pytest_cache/
+env/
+.venv-*/
 *.egg-info/
+.eslint-*/
+.espree-*/
+.tsbuildinfo
 
-# Node
-node_modules/
-dist/
-build/
-*.tsbuildinfo
-
-# 日志与临时
-*.log
-tmp/
+# ---- 缓存与字节码 ----
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.eslintcache
 .cache/
+.next/
 
-# 编辑器与系统
-.vscode/
+# ---- 编辑器与系统 ----
 .idea/
+.vscode/
 .DS_Store
 Thumbs.db
 desktop.ini
+*.swp
 
-# 大文件（按需开启）
-# *.zip
-# *.mp4
+# ---- 临时与备份 ----
+*.bak
+*.bak-*
+*.tmp
+.tmp/
+tmp/
+*.log
+*.log.*
+
+# ---- 密钥与凭据（绝不入库） ----
+.env
+.env.*
+!.env.example
+!.env.template
+*.key
+*.pem
+*.pfx
+*.p12
+*.jks
+*.keystore
+.credentials.yaml
+*.credentials.yaml
+credentials.json
+auth.json
+token-ledger.json

@@ -1,4 +1,4 @@
-> 本目录规则：`~/.dsh/AGENTS.md`（全局）+ `../AGENTS.md`（分类）；看不到分类规则时以本 README 与全局规则为准。
+> 本目录规则：`~/.dsh/AGENTS.md`（全局）；本 README 说明本项目自身。
 
 # dsh-workspace-groups（DSH 侧栏工作区分组）
 
@@ -99,3 +99,9 @@ node test\host-state.test.mjs          # Host 半边存取逻辑（假 ctx + 临
 - 本机同类项目参照：`../dsh-desktop-restart-button`（最小插件形态：Host 半边 + Client 半边 + 组合补丁）、`../dsh-balance-widget-patch`
 - DSH 版本：`0.2.1-rc.2`（desktop profile）
 - **许可**：本项目以 **MIT** 发布（见 `LICENSE`）。其中 `src/upstream/`、`fork/` 基于 DeepSeek Harness 官方包 `@deepseek-ai/dsh-client-ui-workspace`（同为 MIT 许可），其许可证原文保留在 `fork/LICENSE`，来源、字节数与 SHA256 见 `src/upstream/README.md`。
+
+## 整理说明（2026-10-25 工作区重组）
+- 本项目由扁平化整理合并而来，主体来源：`03-DSH-plugins\dsh-workspace-groups`
+- 并入内容：无（单一来源，未并入其他目录）
+- 项目原名/历史名：`dsh-workspace-groups`
+- 隐私与业务数据：本项目是 DSH 插件源码项目，不含真实业务或个人数据；`.gitignore` 为整理时统一生成的通用排除（依赖、缓存、编辑器、临时与凭据类文件）。
