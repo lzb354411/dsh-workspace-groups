@@ -8,27 +8,34 @@
 
 给谁用：本机用户自己（不是多人协作工具）。为什么这么做：官方只提供「按工作区分区 / 按目录树嵌套 / 单列表」三种固定分组，无法自定义类别，也无法把不相关目录放进同一个类别。
 
-**它是怎么实现的（一句话）**：官方 `@deepseek-ai/dsh-client-ui-workspace` 的**客户端半边**被取出来（MIT，逐字副本在 `src/upstream/`），在它上面用**锚点式改动**加了一层分组，产物装成**同名副本包**（`fork/`，版本 `0.2.1-rc.2+wsg.1`）；再由本插件的组合补丁把**内置那一行停用**、让同名副本顶上。为什么必须这么绕：① 官方该条目被**9 个包 `inject`**，名字绝不能改；② `sidebar.workspaces` 的 5 个子槽位（会话行菜单等）**由官方 entry 独占声明**，别人不能重声明——只「遮蔽渲染」会丢功能。
+**它是怎么实现的（一句话）**：官方 `@deepseek-ai/dsh-client-ui-workspace` 的**客户端半边**被取出来（MIT，逐字副本在 `src/upstream/`，当前基座 **官方 rc.5**），在它上面用**锚点式改动**加了一层分组，产物装成**同名副本包**（`fork/`，版本 `0.2.1-rc.5+wsg.1`）；再由本插件的组合补丁把**内置那一行停用**、让同名副本顶上。为什么必须这么绕：① 官方该条目被**9 个包 `inject`**，名字绝不能改；② `sidebar.workspaces` 的 5 个子槽位（会话行菜单等）**由官方 entry 独占声明**，别人不能重声明——只「遮蔽渲染」会丢功能。
 
 ## 二、怎么跑
 
-**装进 DSH（系统级操作；本机已装）**：
+**装进 DSH（系统级操作；本机已装）**：走下面「实装闭环」的第 2–4 步（产物 → `staging\` → 实装侧 `_packages\v1\` → 在 profile 里 `pnpm install`）。**不要**把开发区的路径写进 profile 的 `file:` 依赖 —— L3 场景规则明确禁止（生产加载路径必须指向实装侧 `~\.dsh\profiles\desktop\_packages\<版本>\`）。
 
-```powershell
-& "<DSH 安装目录>\resources\runtime\cli\bin\dsh.cmd" `
-  plugin --profile desktop add "file:<你的项目目录>/plugin"
-```
-
-或双击 `install.bat`。**装完要重启一次 DSH**（组合补丁与 Host 半边都在宿主侧）。
-
-**开发循环（免重装）**：
+**开发循环**：
 
 ```powershell
 node tools\build-fork.mjs     # 锚点式合成 → fork\lib\client.js（锚点不命中即失败）
-node tools\sync.mjs           # 把改好的文件同步进已装副本（只复制、不删文件）
-# 然后刷新 DSH 页面即可生效 —— 客户端半边改完【不需要】重装、不需要重启
-# Host 半边（plugin\lib\*）改完【需要重启 DSH】才生效（实测）
+node test\run-tests.mjs       # 零依赖单测 + 产物断言（含反目标快照 J1）
+# ① 只看效果（快，但会被下一次 pnpm 装载还原）：拷进 profile 的 node_modules → 刷新页面即可见
+node tools\sync.mjs
+# ② 正式生效（重启后仍在）：走下面的「实装闭环」，否则 DSH 一重启就回到 _packages 里的旧版本
 ```
+
+**实装闭环（2026-11-01 起按 L3 场景规则；这是唯一"重启后仍在"的路径）**：
+
+| 步 | 做什么 | 判据 |
+|---|---|---|
+| 1 | `node tools\build-fork.mjs` | 7 条锚点全命中、语法与两道标识符闸门通过 |
+| 2 | 复制 `fork\lib\client.js` → `E:\2-agent-hub\02-dsh-dev\staging\v1\dsh-workspace-groups-fork\lib\client.js` | 字节数/SHA256 与产物一致 |
+| 3 | 复制同一个文件 → `~\.dsh\profiles\desktop\_packages\v1\dsh-workspace-groups-fork\lib\client.js`（实装侧暂存包库 = 安装源） | 同上 |
+| 4 | 在 `~\.dsh\profiles\desktop` 跑 `pnpm install` | node_modules 里的副本与上面两份逐字一致 |
+| 5 | 重启 DSH 外壳 | `globalThis.__wsgForkLoaded === "0.2.1-rc.5+wsg.1"` 且 `__wsgGrouping.version === "wsg-grouping-3"` |
+
+> ⚠ **2026-11-01 踩过的坑（别重演）**：只做第 ① 步（`sync.mjs` 写 `node_modules`）时，刷新页面确实立刻生效；但**DSH 重启时 pnpm 会按 profile 的 `file:` 依赖从 `_packages\v1\` 重新装载**，把 `node_modules` 里的改动整份还原 → 界面上的新功能"用着用着就没了"。所以任何要留下来的改动都必须走完 ②。
+> ⚠ `staging\v1\dsh-workspace-groups-fork` 是**实装权威产物**：2026-11-01 由「运维-DSH全量体检」项目把它从 rc.2 基座**迁移到 rc.5**（宿主同期也是 rc.5）。本项目已在同日把 `src\upstream\` 换成官方 rc.5 副本（见 `src/upstream/README.md`），所以从本工程重跑构建**不会再**把它退回 rc.2。
 
 **自测**：
 
@@ -101,7 +108,7 @@ node test\host-state.test.mjs          # Host 半边存取逻辑（假 ctx + 临
 - 官方测绘：`RECON-ui-workspace.md`（官方代码结构与插点，带行号）、`RECON-client-loader.md`（客户端插件加载机制与外部位、槽位遮蔽规则）
 - 关键官方依据：`docs/subsystems/slots.zh.md`（`single` 槽位渲染 priority 胜者；重复声明别人的 child 会激活失败）、`docs/subsystems/web-client.zh.md`
 - 本机同类项目参照：`../dsh-desktop-restart-button`（最小插件形态：Host 半边 + Client 半边 + 组合补丁）、`../dsh-balance-widget-patch`
-- DSH 版本：`0.2.1-rc.2`（desktop profile）
+- DSH 版本：`0.2.1-rc.5`（desktop profile）；本项目的 fork 基座与之一致（`0.2.1-rc.5+wsg.1`）。2026-11-01 之前基座是 rc.2，那次升级由「运维-DSH全量体检」项目先做（见 `README` §二 的实装闭环说明）。
 - **许可**：本项目以 **MIT** 发布（见 `LICENSE`）。其中 `src/upstream/`、`fork/` 基于 DeepSeek Harness 官方包 `@deepseek-ai/dsh-client-ui-workspace`（同为 MIT 许可），其许可证原文保留在 `fork/LICENSE`，来源、字节数与 SHA256 见 `src/upstream/README.md`。
 
 ## 整理说明（2026-10-25 工作区重组）

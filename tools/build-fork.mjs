@@ -45,7 +45,7 @@ const GROUPING_DIR = path.join(ROOT, "src", "grouping");
 const GROUPING_ENTRY = path.join(GROUPING_DIR, "grouping.js");
 const PURE_SUFFIX = ".pure.js";
 const OUT = path.join(ROOT, "fork", "lib", "client.js");
-// 分组层插点（官方 v0.2.1-rc.2 L5349，实测全文唯一）——用 patch 表达，不硬编码行号
+// 分组层插点（官方 v0.2.1-rc.5 L5350，实测全文唯一）——用 patch 表达，不硬编码行号
 const GROUPING_ANCHOR = "\t\texports.apply = apply;";
 
 const args = process.argv.slice(2);
@@ -61,12 +61,14 @@ const UPSTREAM = upstreamArg
 
 /**
  * 上游哈希 pin（闸门一）：官方升级后，锚点可能「还在但语义已变」，这是最危险的静默失败。
- * 官方 v0.2.1-rc.2 = 232747 字节；升级时按 src/patches/patches.mjs 的锚点清单重核后更新这里。
+ * 官方 v0.2.1-rc.5 = 232860 字节（2026-11-01 用 tools/extract-upstream.mjs 从 asar 重取，
+ * asar integrity 校验通过；与「运维-DSH全量体检」项目独立提取的同一份副本 SHA256 逐字一致）。
+ * 升级时按 src/patches/patches.mjs 的锚点清单重核后更新这里。
  */
 const UPSTREAM_PIN = {
-	version: "0.2.1-rc.2",
-	bytes: 232747,
-	sha256: "4dd7f3c580f2316af8172ee4dc542b10e19b030e81f9242f4696e8139260dc17"
+	version: "0.2.1-rc.5",
+	bytes: 232860,
+	sha256: "bafd2d6eea2f82674cc0606bec13fc891e44b42fb2ac973f01cb32c735d4062f"
 };
 
 /**

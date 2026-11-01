@@ -14,13 +14,16 @@
  * （SPEC F11：官方原有功能与外观一字不改）。「跑的是我们这份代码」改由 ① 的
  * `globalThis.__wsgForkLoaded` 单独承担，它不出现在界面里。
  *
- * 锚点核实（实测，2026-10-20，官方 v0.2.1-rc.2 / 232747 字节 / 5354 个 LF）：
- *   - L5351 `\t\treturn module.exports;`                              全文 1 次
- *   - L3124 `\t\t\t\tconst owner = parents.get(activeDrag.workspaceId);` 全文 1 次
- *   - L3330 `\t\t\tconst groupRows = rootGroups.map((group) => renderGroup(group, 0));` 全文 1 次
- *   - L1955 `\t\t\tconst workspaceMenuItems = [{`                      全文 1 次
- *   - L2005 `\t\t\t\t\t\t\t\tif (id !== "rename" && id !== "delete") return;` 全文 1 次
- *   - L3024 `onSessionRevealed, shortcuts }) {`（E1）｜ L4001 七 Tab 的 `workspaces: orderedWorkspaces,`（E2）
+ * 锚点核实（实测，2026-11-01 基座升级到 **官方 v0.2.1-rc.5 / 232860 字节** 后重核；括号里是升级前 rc.2 的行号）：
+ *   - L5352（rc.2 L5351）`\t\treturn module.exports;`                    全文 1 次
+ *   - L3125（rc.2 L3124）`\t\t\t\tconst owner = parents.get(activeDrag.workspaceId);` 全文 1 次
+ *   - L3331（rc.2 L3330）`\t\t\tconst groupRows = rootGroups.map((group) => renderGroup(group, 0));` 全文 1 次
+ *   - L1956（rc.2 L1955）`\t\t\tconst workspaceMenuItems = [{`            全文 1 次
+ *   - L2006（rc.2 L2005）`\t\t\t\t\t\t\t\tif (id !== "rename" && id !== "delete") return;` 全文 1 次
+ *   - L3025（rc.2 L3024）`onSessionRevealed, shortcuts }) {`（E1）｜ L4002（rc.2 L4001）七 Tab 的
+ *     `workspaces: orderedWorkspaces,`（E2）
+ *   - 分组层插点 L5350（rc.2 L5349）`\t\texports.apply = apply;`
+ *   ⇒ rc.2 → rc.5 官方改动很小：**行号只整体 +1 左右**，7 条锚点一字未改、全部仍命中 1 次。
  */
 
 const T1 = "\t";
@@ -94,9 +97,9 @@ const ANCHOR_D_REPLACE = [
 // L3526 `const directoryFlowAvailable = useDirectoryFlow((occupied) => occupied);`）。
 // 用一个对象一次传进去 → SessionTree 的签名只多一个名字，锚点面积最小。
 //
-// 锚点核实（实测，2026-11-01，官方 v0.2.1-rc.2 / 232747 字节）：
-//   - `onSessionRevealed, shortcuts }) {`        全文 1 次（L3024 SessionTree 签名尾部）
-//   - T7 + `workspaces: orderedWorkspaces,`      全文 1 次（L4001，SessionTree 调用处）
+// 锚点核实（实测，2026-11-01，官方 v0.2.1-rc.5 / 232860 字节）：
+//   - `onSessionRevealed, shortcuts }) {`        全文 1 次（L3025 SessionTree 签名尾部）
+//   - T7 + `workspaces: orderedWorkspaces,`      全文 1 次（L4002，SessionTree 调用处）
 const ANCHOR_E1_FIND = "onSessionRevealed, shortcuts }) {";
 const ANCHOR_E1_REPLACE = "onSessionRevealed, shortcuts, wsgPick }) {";
 
@@ -116,7 +119,7 @@ export const patches = [
 	{
 		name: "标记①：点亮 globalThis.__wsgForkLoaded（接管成功探针）",
 		find: T2 + "return module.exports;",
-		replace: '\t\ttry { globalThis.__wsgForkLoaded = "0.2.1-rc.2+wsg.1"; } catch (error) { void error }\n' + T2 + "return module.exports;",
+		replace: '\t\ttry { globalThis.__wsgForkLoaded = "0.2.1-rc.5+wsg.1"; } catch (error) { void error }\n' + T2 + "return module.exports;",
 		count: 1
 	},
 	{

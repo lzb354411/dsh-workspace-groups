@@ -1,6 +1,6 @@
 {
   "name": "@deepseek-ai/dsh-client-ui-workspace",
-  "version": "0.2.1-rc.2+wsg.1",
+  "version": "0.2.1-rc.5+wsg.1",
   "description": "本地改写版（dsh-workspace-groups 项目）：官方工作区侧栏列表的逐字副本 + 自定义分组层。包名必须与官方一致，因为该条目被 9 个包 inject 等待；+wsg.1 后缀标明这是本地改写版而非官方发布。",
   "type": "module",
   "main": "lib/index.js",
