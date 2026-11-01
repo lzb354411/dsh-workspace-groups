@@ -8,7 +8,8 @@
  *     **绝不静默跳过**（官方升级后锚点漂移必须被立刻发现）。
  *   - 多条 patch 按数组顺序依次应用，后面的 patch 在前面的结果上继续查找。
  *
- * 本轮内容：① 接管探针（保留，不改变任何界面）；② 分组层接入官方渲染与拖动提交（A~D 四条锚点）。
+ * 本轮内容：① 接管探针（保留，不改变任何界面）；② 分组层接入官方渲染与拖动提交（A~D 四条锚点）；
+ *          ③ 组菜单「＋ 新建工作区…」的通道（E1/E2 两条锚点，2026-11-01 新增）。
  * 已移除：曾在中文 / 英文侧栏标题后加「· WSG」的两条临时标记 —— 交付物**不改官方文案**
  * （SPEC F11：官方原有功能与外观一字不改）。「跑的是我们这份代码」改由 ① 的
  * `globalThis.__wsgForkLoaded` 单独承担，它不出现在界面里。
@@ -19,12 +20,15 @@
  *   - L3330 `\t\t\tconst groupRows = rootGroups.map((group) => renderGroup(group, 0));` 全文 1 次
  *   - L1955 `\t\t\tconst workspaceMenuItems = [{`                      全文 1 次
  *   - L2005 `\t\t\t\t\t\t\t\tif (id !== "rename" && id !== "delete") return;` 全文 1 次
+ *   - L3024 `onSessionRevealed, shortcuts }) {`（E1）｜ L4001 七 Tab 的 `workspaces: orderedWorkspaces,`（E2）
  */
 
 const T1 = "\t";
 const T2 = "\t\t";
 const T3 = "\t\t\t";
 const T4 = "\t\t\t\t";
+// 7 个 Tab：WorkspaceBrowser 里渲染 SessionTree 的那个对象字面量的层级（上游 L3994 起）
+const T7 = T1 + T1 + T1 + T1 + T1 + T1 + T1;
 
 // ── 锚点 A：SessionTree 里的工作区拖动提交（L3120-L3136） ─────────────────────────
 const ANCHOR_A_FIND = [
@@ -63,6 +67,10 @@ const ANCHOR_B_REPLACE = [
 	T4 + "workspaceDrag,",
 	T4 + "setWorkspaceDrag,",
 	T4 + "commitWorkspaceDrag,",
+	// 官方目录流槽位的渲染器（SessionTree 本来就收了这个 prop）与本次新加的「新建工作区」通道：
+	// 分组层的组菜单「＋ 新建工作区…」要用它们开官方那套选文件夹交互。
+	T4 + "renderSlot,",
+	T4 + "wsgPick,",
 	T4 + "t",
 	T3 + "});"
 ].join("\n");
@@ -77,6 +85,31 @@ const ANCHOR_D_REPLACE = [
 	// 分组项自己消化掉；非分组 id 原样交给官方那两个分支（rename / delete）
 	ANCHOR_D_INDENT + "if (WSG.moveSelect(id, group.workspaceId)) return;",
 	ANCHOR_D_FIND
+].join("\n");
+
+// ── 锚点 E1 / E2：把「新建工作区」的通道交给 SessionTree（组菜单「＋ 新建工作区…」用） ──────
+// 为什么必须走锚点：SessionTree 的 props 里原本没有 createWorkspace / directoryFlowAvailable ——
+// 它只有 workspaces 数组与 insertWorkspaceBefore 这类「写顺序」的操作，而创建能力与其可用性判据
+// 都在父组件 WorkspaceBrowser 手上（上游 L5204 `createWorkspace: (input) => workspaces.create(input)`；
+// L3526 `const directoryFlowAvailable = useDirectoryFlow((occupied) => occupied);`）。
+// 用一个对象一次传进去 → SessionTree 的签名只多一个名字，锚点面积最小。
+//
+// 锚点核实（实测，2026-11-01，官方 v0.2.1-rc.2 / 232747 字节）：
+//   - `onSessionRevealed, shortcuts }) {`        全文 1 次（L3024 SessionTree 签名尾部）
+//   - T7 + `workspaces: orderedWorkspaces,`      全文 1 次（L4001，SessionTree 调用处）
+const ANCHOR_E1_FIND = "onSessionRevealed, shortcuts }) {";
+const ANCHOR_E1_REPLACE = "onSessionRevealed, shortcuts, wsgPick }) {";
+
+const ANCHOR_E2_FIND = T7 + "workspaces: orderedWorkspaces,";
+const ANCHOR_E2_REPLACE = [
+	T7 + "workspaces: orderedWorkspaces,",
+	T7 + "wsgPick: {",
+	T7 + T1 + "createWorkspace,",
+	T7 + T1 + "directoryFlowAvailable,",
+	// 与官方「＋ 添加工作区」共用同一条互斥通道（官方快捷键的 addReason 只认它）：我们的面板开着时
+	// 把它置 true，官方的按钮/快捷键就会报「正在选择或添加工作区」，避免两个 owner 各建一次（REVIEW-2 M-3）。
+	T7 + T1 + "setDirectoryBusy",
+	T7 + "},"
 ].join("\n");
 
 export const patches = [
@@ -108,6 +141,18 @@ export const patches = [
 		name: "分组层 D：菜单选择里先让分组项自己消化，其余 id 交回官方分支",
 		find: ANCHOR_D_FIND,
 		replace: ANCHOR_D_REPLACE,
+		count: 1
+	},
+	{
+		name: "分组层 E1：SessionTree 签名接收 wsgPick（新建工作区的通道，新功能用）",
+		find: ANCHOR_E1_FIND,
+		replace: ANCHOR_E1_REPLACE,
+		count: 1
+	},
+	{
+		name: "分组层 E2：WorkspaceBrowser 把 createWorkspace / directoryFlowAvailable 交给 SessionTree",
+		find: ANCHOR_E2_FIND,
+		replace: ANCHOR_E2_REPLACE,
 		count: 1
 	}
 ];

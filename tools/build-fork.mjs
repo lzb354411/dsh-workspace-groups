@@ -19,8 +19,9 @@
  *   - 语法闸门：产物用 node:vm 解析一次，解析不过就失败（防止 patch 写出语法错误的代码）。
  *   - 闸门①上游 pin：官方副本的 SHA256/字节数硬编码在 UPSTREAM_PIN 里比对，不一致即中止
  *     （锚点「还在但语义已变」是最危险的静默失败；--allow-upstream-drift 可放行但会醒目告警）。
- *   - 闸门②标识符存在性：产物里必须仍存在被我们依赖的标识符（nestWorkspaces / rowKeys / …），
- *     因为 node:vm 只查语法、查不出「官方把它改名了」→ 运行期 ReferenceError 白屏。
+ *   - 闸门②标识符存在性（a 查官方原文、b 查产物）：必须仍存在被我们依赖的标识符
+ *     （nestWorkspaces / rowKeys / createWorkspace / …），因为 node:vm 只查语法、查不出
+ *     「官方把它改名了」→ 运行期 ReferenceError 白屏。a 挡上游改名，b 挡我们自己的 patch 把官方代码改坏。
  *   - 任何断言失败都**不写产物**。
  *   - 验收硬条件：patches 为空且无 grouping.js 时，产物必须与官方原文**逐字节一致**。
  *     用 `--selftest` 可在不看当前 patches 内容的情况下亲自验证这一条。
@@ -72,6 +73,10 @@ const UPSTREAM_PIN = {
  * 被依赖标识符清单（闸门二）：node:vm 语法闸门只查语法、不查标识符存不存在，
  * 官方一旦把某个名字改掉，产物照样「语法正确」，跑到那行就是 ReferenceError 白屏。
  * 本清单**从实际引用推导**：usedBy 记的是真正用到它的文件（不是凭印象列的）。
+ *
+ * 清单被两处使用：**闸门②a 数官方原文**（主检查，挡上游改名）与 **②b 数产物**（挡我们自己的 patch
+ * 把官方那段删坏）。2026-11-01 之前只有 ②b，而"我们自己插进去的名字"会让它恒真 —— 见
+ * assertUpstreamIdentifiers 的注释（REVIEW-2 的 I-1）。
  */
 const REQUIRED_IDENTIFIERS = [
 	{
@@ -113,6 +118,21 @@ const REQUIRED_IDENTIFIERS = [
 		name: "renderGroup",
 		why: "单个 section 的渲染函数；组内 section 靠它按 depth 缩进渲染，丢了组内工作区不显示",
 		usedBy: "patches.mjs 锚点 B + grouping.js"
+	},
+	{
+		name: "createWorkspace",
+		why: "官方唯一的「创建工作区」通道；组菜单「＋ 新建工作区…」靠它把选中的文件夹变成工作区，名字/形状变了这一项会静默失效（点了没反应）",
+		usedBy: "patches.mjs 锚点 E2 + grouping.js（WSG_AddWorkspaceFlow.onPicked）"
+	},
+	{
+		name: "directoryFlowAvailable",
+		why: "判据「sidebar.workspaces.directoryFlow 槽位确有 occupant」（官方「＋」按钮同源）；丢了会让菜单项在没有选择器可用时照常显示，点开一片空白",
+		usedBy: "patches.mjs 锚点 E2 + grouping.js（WSG_canAddWorkspace 的入参）"
+	},
+	{
+		name: "renderSlot",
+		why: "槽位渲染器；分组层用它渲染官方目录流 occupant（选文件夹交互），丢了「新建工作区」无处渲染",
+		usedBy: "patches.mjs 锚点 B + grouping.js（WSG_AddWorkspaceFlow）"
 	}
 ];
 
@@ -306,28 +326,47 @@ function assertUpstreamPin(buf) {
 }
 
 /**
- * 闸门二：产物里必须存在这些被依赖标识符（各至少 1 次）。
- * 缺任何一个 → 打印缺哪个 + 用途一句话，然后中止（不写产物）。
+ * 闸门二 a：被依赖标识符必须**在官方原文里**存在（各至少 1 次）。
+ *
+ * 为什么计数对象是「上游原文」而不是「产物」（2026-11-01 修正，独立审查 REVIEW-2 的 I-1）：
+ *   产物里这些名字有一部分是**我们自己插进去的**（patch 的 replace 文本 + 注入的分组层代码），
+ *   于是 split 计数恒 ≥1。实测：把 `createWorkspace` / `directoryFlowAvailable` / `renderSlot`
+ *   从上游彻底移除后再构建，旧实现（只数产物）退出码仍是 0 —— 拦不住；而 E1/E2 的锚点文本里
+ *   不含这些名字，所以锚点照旧命中、构建照旧"成功"，产物跑到 WorkspaceBrowser 渲染时才 ReferenceError
+ *   （侧栏工作区区域被槽位错误边界吞掉）。当时 11 条清单里只有 `deriveGroups` 一条真的在挡人。
+ *   检查落回上游原文之后，这类漂移会在构建期被点名。
  */
-function assertRequiredIdentifiers(productText) {
-	// 只在**真代码**里计数（先去注释）：否则我们自己注释里写一句「官方 deriveGroups …」
-	// 就会在官方把它改名后仍然数到匹配，把真正的漂移盖住。
-	const codeText = stripComments(productText);
-	const counts = REQUIRED_IDENTIFIERS.map((item) => ({
-		...item,
-		hits: codeText.split(item.name).length - 1
-	}));
-	log("[闸门②标识符] 产物内被依赖标识符存在性（只数真代码，不算注释）：");
+function assertUpstreamIdentifiers(upstreamText) {
+	// 只在**真代码**里计数（先去注释）：否则官方注释里写一句「deriveGroups …」也会被数到，把漂移盖住。
+	const codeText = stripComments(upstreamText);
+	const counts = REQUIRED_IDENTIFIERS.map((item) => ({ ...item, hits: codeText.split(item.name).length - 1 }));
+	log("[闸门②a 标识符/上游] 官方原文里被依赖标识符的存在性（只数真代码，不算注释）：");
 	for (const item of counts) log(`  ${item.hits > 0 ? "✓" : "✗"} ${item.name}  ×${item.hits}`);
 	const missing = counts.filter((item) => item.hits === 0);
 	if (missing.length === 0) return;
-	const lines = [
-		"✗ 产物里缺少被依赖标识符，构建中止（不动产物）：官方升级后它们可能被改名/删掉了",
-		`  缺失清单（${missing.length} 个）：`
-	];
+	throw new Error(identifierFailure(missing, "官方原文里缺少被依赖标识符，构建中止（不动产物）：上游很可能把它们改名/删掉了"));
+}
+
+/**
+ * 闸门二 b：产物里这些名字同样必须还在。
+ * 与 a 的职责不同：a 挡「上游改名」，b 挡「我们自己的 patch 把官方那一段删掉/改坏了」。
+ */
+function assertProductIdentifiers(productText) {
+	const codeText = stripComments(productText);
+	const counts = REQUIRED_IDENTIFIERS.map((item) => ({ ...item, hits: codeText.split(item.name).length - 1 }));
+	log("[闸门②b 标识符/产物] 产物内被依赖标识符存在性（只数真代码，不算注释）：");
+	for (const item of counts) log(`  ${item.hits > 0 ? "✓" : "✗"} ${item.name}  ×${item.hits}`);
+	const missing = counts.filter((item) => item.hits === 0);
+	if (missing.length === 0) return;
+	throw new Error(identifierFailure(missing, "产物里缺少被依赖标识符，构建中止（不动产物）"));
+}
+
+/** 缺标识符时的统一报错：缺哪个 + 用途一句话 + 为什么语法闸门拦不住 */
+function identifierFailure(missing, title) {
+	const lines = [`✗ ${title}`, `  缺失清单（${missing.length} 个）：`];
 	for (const item of missing) lines.push(`    · ${item.name} —— ${item.why}`, `      （我们用它是因为：${item.usedBy}）`);
 	lines.push("  为什么语法闸门没拦住：node:vm 只查语法，不查标识符存在与否；这类问题会在运行期变成 ReferenceError/白屏。");
-	throw new Error(lines.join("\n"));
+	return lines.join("\n");
 }
 
 /** 清单自检：清单里的名字必须在 patches.mjs / src/grouping/*.js 里真被引用（防止凭印象加名字） */
@@ -350,6 +389,12 @@ if (SELFTEST) {
 	const upstreamText = upstreamBuf.toString("utf8");
 	log("== --selftest：空改动自检（patches = [] 且 src/grouping/ 无任何可用文件）==");
 	log("  说明：本模式**不读取** src/patches/patches.mjs、也**不读取** src/grouping/，纯粹验证合成器本身零改动。");
+	try {
+		assertUpstreamIdentifiers(upstreamText);
+	} catch (error) {
+		console.error(error.message);
+		process.exit(1);
+	}
 	const { text } = compose(upstreamText, []);
 	const outBuf = Buffer.from(text, "utf8");
 	syntaxGate(text);
@@ -387,6 +432,15 @@ try {
 	process.exit(1);
 }
 log(`[输入] ${rel(PATCH_MODULE)} 共 ${patchList.length} 条 patch`);
+
+// 闸门二 a：被依赖标识符必须在**官方原文**里存在（上游改名 → 运行期 ReferenceError/白屏）
+reportIdentifierSources();
+try {
+	assertUpstreamIdentifiers(upstreamText);
+} catch (error) {
+	console.error(error.message);
+	process.exit(1);
+}
 
 // 可选的分组层注入段（src/grouping/ 为空时跳过并说明）
 let groupingSegment;
@@ -437,10 +491,9 @@ try {
 	process.exit(1);
 }
 
-// 闸门二：语法过了不代表标识符还在（官方改名 → 运行期 ReferenceError/白屏）
-reportIdentifierSources();
+// 闸门二 b：语法过了不代表标识符还在（我们的 patch 可能把官方那一段删掉/改坏）
 try {
-	assertRequiredIdentifiers(composed.text);
+	assertProductIdentifiers(composed.text);
 } catch (error) {
 	console.error(error.message);
 	process.exit(1);

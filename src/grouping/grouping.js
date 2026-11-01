@@ -15,11 +15,15 @@
 
 const WSG_STATE_URL = "/dsh-workspace-groups/state";
 const WSG_COLLAPSE_KEY = "dsh.workspace.groups.view.v1";
-const WSG_VERSION = "wsg-grouping-2";
+const WSG_VERSION = "wsg-grouping-3";
 
 const WSG_TEXT = {
 	zh: {
 		newGroup: "＋ 新建分组",
+		addWorkspace: "＋ 新建工作区…",
+		pickFolder: "在弹出的窗口里选一个文件夹",
+		creating: "正在创建工作区…",
+		createFailed: "创建工作区失败",
 		rename: "重命名",
 		remove: "删除分组",
 		namePlaceholder: "分组名字",
@@ -33,6 +37,10 @@ const WSG_TEXT = {
 	},
 	en: {
 		newGroup: "+ New group",
+		addWorkspace: "+ New workspace…",
+		pickFolder: "Pick a folder in the dialog",
+		creating: "Creating workspace…",
+		createFailed: "Could not create the workspace",
 		rename: "Rename",
 		remove: "Delete group",
 		namePlaceholder: "Group name",
@@ -167,6 +175,10 @@ const WSG_STYLE_CONFIRM_TEXT = {
 	minWidth: 0,
 	fontSize: "12px",
 	color: WSG_LABEL_DIM
+};
+/** 「＋ 新建工作区…」的失败提示配色（与 WSG_STYLE_CONFIRM_TEXT 组合使用） */
+const WSG_STYLE_ERROR_TEXT = {
+	color: "var(--dsw-alias-state-error-primary, #e5484d)"
 };
 
 // ─────────────────────────────────────────────────────────── 极小的快照 store（React 外部可读）
@@ -494,6 +506,155 @@ function WSG_moveSelect(id, workspaceId) {
 	return true;
 }
 
+// ─────────────────────────────────────────────────────────── F14「在分组里新建工作区」（组菜单入口）
+
+/**
+ * 浮层宿主：官方目录流 occupant 自己决定长什么样（Modal / 内联浮层 / Host 侧原生文件夹对话框都有可能），
+ * 所以**不能**把它塞进列表行的布局里 —— 那样要么被行的裁剪和间距带偏，要么把行撑高。
+ * 这里给它一个挂在 body 上的空容器：只创建一次、整个页面生命周期复用；组件卸载时 React 会清空其中的
+ * 内容，空 div 留着无害（**不**手工 removeChild：那里面可能有 React 正在管理的子树，手工摘会破坏卸载路径）。
+ *
+ * 现状说明（REVIEW-2 的 M-5）：Windows 桌面外壳里的 occupant 是「原生文件夹对话框」那条，它 `return null`
+ * —— 所以当前这块 portal 渲染出来是空节点。保留它是**为外壳换成应用内浏览 occupant 的情况预留**：
+ * occupant 的形态由外壳决定，塞进列表行随时可能被行布局带偏，而空 portal 的代价是零。
+ */
+let WSG_portalHost = null;
+
+function WSG_ensurePortalHost() {
+	try {
+		if (typeof document === "undefined" || document.body === null || document.body === void 0) return null;
+		if (WSG_portalHost !== null && WSG_portalHost.isConnected === true) return WSG_portalHost;
+		const host = document.createElement("div");
+		host.setAttribute("data-wsg-portal", "directory-flow");
+		document.body.appendChild(host);
+		WSG_portalHost = host;
+		return host;
+	} catch (error) {
+		console.warn("[wsg] 创建目录流承载容器失败（退化为行内渲染）：", error);
+		return null;
+	}
+}
+
+/** react-dom 只在真要 portal 时探一次（种子模块表里有它）；拿不到就退回行内渲染，不打断流程 */
+let WSG_reactDom = null;
+
+function WSG_portal(node, host) {
+	if (WSG_reactDom === null) {
+		try {
+			WSG_reactDom = typeof require === "function" ? require("react-dom") : void 0;
+		} catch (error) {
+			WSG_reactDom = void 0;
+		}
+	}
+	if (WSG_reactDom === null || WSG_reactDom === void 0 || typeof WSG_reactDom.createPortal !== "function") return node;
+	return WSG_reactDom.createPortal(node, host);
+}
+
+/**
+ * 「＋ 新建工作区…」的交互本体。
+ *
+ * 为什么自己实现 owner 端、而不直接渲染官方的 WorkspacePickFlow（上游 L2569）：
+ *   ① **语义不同**：官方那条流程 pick 完会 `closeAddWorkspace(); startSession(workspaceId, …)` ——
+ *      「新建并进入新会话」；我们要的是「新建并归入这个组」，分组菜单不该顺手把用户带去别的会话。
+ *   ② **状态所有权不同**：官方 flow 的 `open` 由 WorkspaceBrowser 的 `addRequested` 驱动（快捷键、header
+ *      那个「＋」都写它），借过来两个入口会互相污染开关状态。
+ *   所以这里只借官方**槽位**（同一个选目录交互、同一套官方 UI），open / busy / 取消 / 错误四条线
+ *   全由分组层掌握：取消 = 卸载本组件。
+ *
+ *   （2026-11-01 更正）本注释早先写过「官方在 addOnly 下取消会自动重开」，独立审查（REVIEW-2 的 M-4）
+ *   指出该推演不成立：`openDirectoryFlow` 第一句就是 `onClose()`，会把 `addRequested` 清回 false，
+ *   取消不会重开。**不复用官方 flow 的真实理由就是上面 ①②**，别再引用那条错结论。
+ *
+ * 归组语义与 F8「移到分组…」一致：只写 membership，不动官方全局顺序。
+ */
+function WSG_AddWorkspaceFlow(props) {
+	const [phase, setPhase] = react.useState("picking");
+	const [message, setMessage] = react.useState(null);
+	const [host] = react.useState(WSG_ensurePortalHost);
+	// 卸载 = 用户取消。创建是异步的：回调必须问一次"我还活着吗"，否则用户明明点了取消，
+	// 几秒后界面仍会自己动（把工作区归进组）。官方那个 occupant 里也有对称的 alive 守卫（审查 M-2）。
+	const alive = react.useRef(true);
+	react.useEffect(() => {
+		return () => {
+			alive.current = false;
+		};
+	}, []);
+	const text = props.text;
+	const pick = props.pick;
+	// 与官方「＋ 添加工作区」共用同一条互斥通道：选文件夹期间把 directoryBusy 置上，官方的快捷键/按钮
+	// 就会报「正在选择或添加工作区」，从根上避免两个 owner 各建一次（审查 M-3；不提供就退化为不接线）。
+	const setDirectoryBusy = pick !== null && pick !== void 0 && typeof pick.setDirectoryBusy === "function" ? pick.setDirectoryBusy : null;
+	react.useEffect(() => {
+		if (setDirectoryBusy === null) return void 0;
+		setDirectoryBusy(true);
+		return () => {
+			setDirectoryBusy(false);
+		};
+	}, [setDirectoryBusy]);
+	const owner = {
+		open: true,
+		busy: phase === "creating",
+		onPicked: (path) => {
+			setPhase("creating");
+			setMessage(null);
+			let created = null;
+			try {
+				created = pick.createWorkspace({ path });
+			} catch (error) {
+				// 同步抛错（例如通道不可用）也要落到同一套失败展示上，不能把面板卡在"正在创建"
+				setPhase("failed");
+				setMessage(WSG_failureText(error, text.createFailed));
+				return;
+			}
+			Promise.resolve(created).then(
+				(workspace) => {
+					if (alive.current !== true) return;
+					const workspaceId = WSG_createdWorkspaceId(workspace);
+					if (workspaceId === null) {
+						// 只显示标题：原因就是"没拿到 id"，把兜底串塞进 message 会拼成自我重复（审查 M-1）
+						setPhase("failed");
+						setMessage(null);
+						return;
+					}
+					props.onCreated(workspaceId);
+				},
+				(reason) => {
+					if (alive.current !== true) return;
+					setPhase("failed");
+					setMessage(WSG_failureText(reason, text.createFailed));
+				}
+			);
+		},
+		onCancel: () => {
+			props.onClose();
+		},
+		onError: (reason) => {
+			setPhase("failed");
+			setMessage(WSG_failureText(reason, text.createFailed));
+		}
+	};
+	const flow = typeof props.renderSlot === "function" ? props.renderSlot("sidebar.workspaces.directoryFlow", owner) : null;
+	const status = WSG_addWorkspaceStatus(phase, message, text);
+	return react_jsx_runtime.jsxs(react_jsx_runtime.Fragment, {
+		children: [
+			react_jsx_runtime.jsx("span", {
+				"data-wsg-add-status": phase,
+				role: "status",
+				"aria-live": "polite",
+				style: phase === "failed" ? Object.assign({}, WSG_STYLE_CONFIRM_TEXT, WSG_STYLE_ERROR_TEXT) : WSG_STYLE_CONFIRM_TEXT,
+				children: status
+			}),
+			react_jsx_runtime.jsx("button", {
+				type: "button",
+				style: WSG_STYLE_BUTTON,
+				onClick: () => props.onClose(),
+				children: text.cancel
+			}),
+			flow === null ? null : host === null ? flow : WSG_portal(flow, host)
+		]
+	});
+}
+
 // ─────────────────────────────────────────────────────────── 渲染
 
 /**
@@ -571,6 +732,32 @@ function WSG_renderTree(ctx) {
 	}
 
 	const closeUi = () => setUi(null);
+
+	/**
+	 * 新工作区创建成功 → 写归属 + 展开目标组 + 收面板。
+	 *
+	 * 写入与 F8「移到分组…」共用同一条路径（WSG_withMembership + WSG_commit），所以"拖动 / 工作区菜单 /
+	 * 在组里新建"三条路的结果一致：只改归属，不动官方全局顺序。
+	 * 状态一律现取（WSG_state() / WSG_getSnapshot()）而不是用本次渲染的快照 —— 选文件夹期间用户完全
+	 * 可能去点了别处，拿旧快照覆盖会把那些改动吃掉。
+	 */
+	const finishAddWorkspace = (workspaceId, groupId) => {
+		const state = WSG_state();
+		if (WSG_findGroup(state.groups, groupId) === void 0) {
+			// 面板开着的时候这个组被别处删掉了（多窗口 / 标签页刷新会把本地状态整份覆盖）：工作区已经在 Host 上
+			// 建好了，这里就不写归属（写了也只是一条悬空记录）—— 它会照常出现在「未分组」里，不搅脏组列表。
+			closeUi();
+			return;
+		}
+		WSG_commit(WSG_withMembership(state, workspaceId, groupId));
+		const collapsed = WSG_getSnapshot().collapsed;
+		const expanded = WSG_expandBucket(collapsed, groupId);
+		if (expanded !== collapsed) {
+			WSG_writeCollapsed(expanded);
+			WSG_setSnapshot({ collapsed: expanded });
+		}
+		closeUi();
+	};
 
 	const toggleBucket = (bucket) => {
 		const next = Object.assign({}, snapshot.collapsed);
@@ -691,19 +878,34 @@ function WSG_renderTree(ctx) {
 		const dragOver = groupDrag !== null && groupDrag.overKey === bucketKey ? groupDrag.half : null;
 		ctx.rowKeys.push(rowKey);
 
-		const menuItems = isUngrouped ? void 0 : [
-			{
-				id: "rename",
-				label: text.rename,
-				icon: react_jsx_runtime.jsx(_deepseek_ai_dsh_client_ui_primitives.IconEditOutlineRegular, {})
-			},
-			{
-				id: "remove",
-				label: text.remove,
-				icon: react_jsx_runtime.jsx(_deepseek_ai_dsh_client_ui_primitives.IconTrashOutlineRegular, {}),
-				danger: true
-			}
-		];
+		// 「＋ 新建工作区…」只在通道齐备时出现：createWorkspace 可调 + 目录流槽位确有 occupant。
+		// 判据与官方那个「＋」按钮同源（上游 L3907 `directoryFlowAvailable && …`）—— 缺一就不可能成功，
+		// 与其让用户点开看到空白，不如不显示这一项。
+		const canAddWorkspace = WSG_canAddWorkspace(ctx.wsgPick);
+		const menuItems = isUngrouped
+			? void 0
+			: (canAddWorkspace
+					? [
+							{
+								id: "wsg-add",
+								label: text.addWorkspace,
+								icon: react_jsx_runtime.jsx(_deepseek_ai_dsh_client_ui_primitives.IconProjectAddOutlineRegular, {})
+							}
+						]
+					: []
+				).concat([
+					{
+						id: "rename",
+						label: text.rename,
+						icon: react_jsx_runtime.jsx(_deepseek_ai_dsh_client_ui_primitives.IconEditOutlineRegular, {})
+					},
+					{
+						id: "remove",
+						label: text.remove,
+						icon: react_jsx_runtime.jsx(_deepseek_ai_dsh_client_ui_primitives.IconTrashOutlineRegular, {}),
+						danger: true
+					}
+				]);
 
 		const header = react_jsx_runtime.jsxs(
 			"div",
@@ -803,7 +1005,8 @@ function WSG_renderTree(ctx) {
 								items: menuItems,
 								onSelect: (id) => {
 									closeUi();
-									if (id === "rename") setUi({ kind: "rename", bucketKey, draft: name, error: null });
+									if (id === "wsg-add") setUi({ kind: "addws", bucketKey });
+									else if (id === "rename") setUi({ kind: "rename", bucketKey, draft: name, error: null });
 									else if (id === "remove") setUi({ kind: "confirm", bucketKey });
 								},
 								portal: true,
@@ -825,6 +1028,27 @@ function WSG_renderTree(ctx) {
 		);
 		rows.push(header);
 
+		if (ui !== null && ui.kind === "addws" && ui.bucketKey === bucketKey) {
+			const addRowKey = rowKey + ":addws";
+			ctx.rowKeys.push(addRowKey);
+			rows.push(
+				react_jsx_runtime.jsx(
+					"div",
+					{
+						"data-row-key": addRowKey,
+						style: Object.assign({}, WSG_STYLE_ROW, { paddingLeft: "22px" }),
+						children: react_jsx_runtime.jsx(WSG_AddWorkspaceFlow, {
+							pick: ctx.wsgPick,
+							renderSlot: ctx.renderSlot,
+							text,
+							onCreated: (workspaceId) => finishAddWorkspace(workspaceId, bucket.id),
+							onClose: closeUi
+						})
+					},
+					addRowKey
+				)
+			);
+		}
 		if (menuOpen === false && ui !== null && ui.kind === "rename" && ui.bucketKey === bucketKey) {
 			const renameRowKey = rowKey + ":rename";
 			ctx.rowKeys.push(renameRowKey);

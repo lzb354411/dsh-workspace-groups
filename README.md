@@ -4,7 +4,7 @@
 
 ## 一、项目说明
 
-给 DeepSeek Harness（DSH）侧栏的工作区列表加**自定义分组**：可以新建/重命名/删除「组」，把真实工作区拖进组里，组内与跨组都能拖动排序，组可以收起/展开并记住状态；官方原本的三视图、会话行菜单、搜索、置顶/归档/派生、快捷键等**一字不改地保留**。
+给 DeepSeek Harness（DSH）侧栏的工作区列表加**自定义分组**：可以新建/重命名/删除「组」，把真实工作区拖进组里，组内与跨组都能拖动排序，组可以收起/展开并记住状态；还能在分组标题的「…」菜单里**直接新建工作区**（选文件夹 → 自动落进这个组），省掉"新建完再拖进去"这一步；官方原本的三视图、会话行菜单、搜索、置顶/归档/派生、快捷键等**一字不改地保留**。
 
 给谁用：本机用户自己（不是多人协作工具）。为什么这么做：官方只提供「按工作区分区 / 按目录树嵌套 / 单列表」三种固定分组，无法自定义类别，也无法把不相关目录放进同一个类别。
 
@@ -56,6 +56,7 @@ node test\host-state.test.mjs          # Host 半边存取逻辑（假 ctx + 临
 | 4 独立审查 | `REVIEW-1.md`（1 Critical + 4 Important + 6 Minor；拖动等价性穷举 1132 例 0 差异） | 已完成，修复中 |
 | 5 验收 | `ACCEPTANCE.md` 对照 F1–F13 逐条 | 待做 |
 | 6 交付 | 本 README + 双击入口 + 回滚 + commit | 待做 |
+| 7 追加功能 | **F14**：分组「…」菜单里直接新建工作区（`SPEC.md` v2，2026-11-01） | 已实现 ｜ 构建闸门 + 58 项单测 + 19 项 Host 测通过、已同步；**待真机验收** |
 
 ## 四、Agent 须知
 
@@ -65,13 +66,16 @@ node test\host-state.test.mjs          # Host 半边存取逻辑（假 ctx + 临
 **2) 锚点式改动的纪律**
 每条改动写 `{name, find, replace, count}`；锚点用官方原文（Tab 缩进、LF）；**不命中就构建失败**，绝不静默改错。官方升级后按报错提示逐条重新核对锚点与语义；构建里另有上游 SHA256 基线与被依赖标识符存在性断言（见 `tools/README.md`）。
 
-**3) 六条容易踩的坑（都是实测/代码事实）**
+**3) 七条容易踩的坑（都是实测/代码事实）**
 - `core.autocrlf=true`：`src/`、`fork/`、`tools/` 下都有 `.gitattributes`（`* -text`）挡住 CRLF 改写，否则逐字副本与 SHA256 断言会崩。
 - 本机 asar 解包要用 `tools/extract-upstream.mjs`（`%TEMP%\dsh-asar-study\asar-tool.mjs` 有 8 字节偏移 bug，只能用来 grep 片段）。
 - **客户端半边改完刷新即可；Host 半边改完必须重启 DSH**（实测：同步后打路由仍 404）。
 - 同名副本的解析归属已实测：从 `profiles\desktop\node_modules\dsh-workspace-groups\` 出发，`@deepseek-ai/dsh-client-ui-workspace` 解析到 profile 里那份（版本带 `+wsg.`），不是 app.asar 原件。
 - `sync.mjs` 对 fork 目标有安全闸：目标版本没有 `+wsg.` 后缀（说明还是官方原件）时默认跳过，`--force` 才覆盖。
 - 拖动「上半/下半」的语义：官方 `workspaceGroupHalf` 用的是**整个分组块容器**的中线；分组层给**组头行**用的是行自身的中线（落上半=组首、落下半=组尾）。**两者刻意不同，别照抄对方**。
+- **官方 `WorkspacePickFlow` 不能直接借来当"新建并归组"的流程**（F14 的取舍依据，2026-11-01 实测读码）：① **语义不同** —— 它 pick 完会 `closeAddWorkspace(); startSession(workspaceId, …)`（"新建并进入新会话"），分组菜单要的是"新建并归入这个组"，不该顺手把用户带去别的会话；② **状态所有权不同** —— 它的 `open` 由 WorkspaceBrowser 的 `addRequested` 驱动（header 那个「＋」和快捷键都写它），借过来两个入口会互相污染开关状态。所以只借官方**槽位** `sidebar.workspaces.directoryFlow`，owner 端（open/busy/onPicked/onCancel/onError）自己写：取消 = 卸载组件。
+  - **更正（2026-11-01，独立审查 REVIEW-2 的 M-4）**：本条早先写过"官方在 addOnly 下取消会自动重开"——该推演**不成立**（`openDirectoryFlow` 第一句就是 `onClose()`，会把 `addRequested` 清回 false，取消不会重开）。理由已按上面①②重写，别再引用旧结论。
+  - 另外：occupant 的形态由外壳决定（当前 Windows 桌面是"原生文件夹对话框"那条，渲染 `return null`），所以承载一律 portal 到 `body`，别塞进列表行。
 
 **4) 系统级改动与备份**
 改 `~/.dsh/profiles/**` 属系统级操作。本项目的备份：`<备份根>\_backup\20261020-104056\`（安装前 profile）、`<备份根>\_backup\20261020-115438\`（拖动真机测试前的工作区登记）。**回滚方式**：双击 `rollback.bat`。

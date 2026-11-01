@@ -32,6 +32,9 @@ import {
 	WSG_isValidGroupName
 } from "../src/grouping/project.pure.js";
 import { WSG_groupOf, WSG_nextInOrder, WSG_sameOrder, WSG_boundaryAnchor, WSG_planWorkspaceDrag } from "../src/grouping/anchor.pure.js";
+import { WSG_canAddWorkspace, WSG_failureText, WSG_expandBucket, WSG_createdWorkspaceId, WSG_addWorkspaceStatus } from "../src/grouping/pick.pure.js";
+// 锚点清单本身（独立于构建脚本再算一遍命中次数；REVIEW-2 的 I-2 要求"静态断言不能断言自己刚插的字面量"）
+import { patches as PATCH_LIST } from "../src/patches/patches.mjs";
 import { WSG_createWriter, WSG_WRITE_DEBOUNCE_MS } from "../src/grouping/writer.pure.js";
 import { WSG_isHostAcceptable, WSG_shouldApplyRemote, WSG_retryDelays } from "../src/grouping/sync.pure.js";
 // Host 半边的**真实**校验器（只读 import，不改它）：用来把「客户端产出的状态」与
@@ -594,6 +597,67 @@ check("H4 事故二传手已拆除：grouping.js 里没有任何「自动写回�
 	ok(src.includes("ctx.ready === true"), "I3 的 ready 门仍保留");
 });
 
+console.log("== I 新功能：组菜单「＋ 新建工作区…」（2026-11-01） ==");
+
+check("I1 入口可用性判据：createWorkspace 可调 + 目录流槽位确有 occupant，缺一不显示", () => {
+	eq(WSG_canAddWorkspace(void 0), false, "没传 wsgPick");
+	eq(WSG_canAddWorkspace(null), false, "wsgPick 为 null");
+	eq(WSG_canAddWorkspace({}), false, "空对象");
+	eq(WSG_canAddWorkspace({ directoryFlowAvailable: true }), false, "没有 createWorkspace");
+	eq(WSG_canAddWorkspace({ createWorkspace: () => {} }), false, "没有 directoryFlowAvailable");
+	eq(WSG_canAddWorkspace({ createWorkspace: () => {}, directoryFlowAvailable: false }), false, "槽位没 occupant —— 官方那个「＋」也不会显示");
+	eq(WSG_canAddWorkspace({ createWorkspace: () => {}, directoryFlowAvailable: true }), true, "两者齐备才显示这一项");
+});
+
+check("I2 失败文案归一：Error / 字符串 / 空值各有归宿，界面上绝不出现 undefined", () => {
+	eq(WSG_failureText(new Error("EACCES: 拒绝访问"), "兜底"), "EACCES: 拒绝访问");
+	eq(WSG_failureText("  磁盘满了  ", "兜底"), "磁盘满了");
+	eq(WSG_failureText("", "兜底"), "兜底");
+	eq(WSG_failureText("   ", "兜底"), "兜底");
+	eq(WSG_failureText(null, "兜底"), "兜底");
+	eq(WSG_failureText(void 0, "兜底"), "兜底");
+	eq(WSG_failureText(500, "兜底"), "兜底");
+});
+
+check("I3 展开目标组：收起 → 返回新对象且键被删；本来就展开 → 原样返回同一个对象", () => {
+	const collapsed = { "g-1": true, "g-2": true };
+	const expanded = WSG_expandBucket(collapsed, "g-1");
+	ok(expanded !== collapsed, "应返回新对象（调用方据此决定要不要写 localStorage）");
+	eq(expanded, { "g-2": true }, "只删目标键");
+	eq(collapsed, { "g-1": true, "g-2": true }, "不改传入对象");
+	const already = { "g-2": true };
+	ok(WSG_expandBucket(already, "g-1") === already, "本来就展开时必须原样返回（引用相等 → 跳过写入）");
+	eq(WSG_expandBucket(null, "g-1"), {}, "非对象输入退到空对象");
+});
+
+check("I4 归组写入与 F8 同形：新工作区落组后，Host 校验器一定肯收", () => {
+	const state = WSG_addGroup(WSG_emptyState(), "g-1", "项目");
+	const next = WSG_withMembership(state, "w-new", "g-1");
+	eq(next.membership, { "w-new": "g-1" }, "新工作区归属已写入");
+	ok(hostValidate(next).ok === true, "Host 校验通过（形状不会被 400 整份退掉）");
+	eq(WSG_withMembership(next, "w-new", null).membership, {}, "取消归属 = 删键（与「移到未分组」一致）");
+});
+
+check("I5 结果归一：createWorkspace 的返回值只有「带非空字符串 workspaceId」才算成功", () => {
+	eq(WSG_createdWorkspaceId({ workspaceId: "w-1" }), "w-1");
+	eq(WSG_createdWorkspaceId({ workspaceId: "" }), null, "空串不算成功（否则会写出 membership: { '': 组 } 这种脏数据）");
+	eq(WSG_createdWorkspaceId({ workspaceId: 42 }), null, "非字符串不算成功");
+	eq(WSG_createdWorkspaceId({}), null, "没有 id 字段");
+	eq(WSG_createdWorkspaceId(null), null, "null");
+	eq(WSG_createdWorkspaceId(void 0), null, "undefined");
+});
+
+check("I6 状态文案：失败标题只出现一次（REVIEW-2 的 M-1 回归锁）", () => {
+	const text = { pickFolder: "选文件夹", creating: "正在创建", createFailed: "创建工作区失败" };
+	eq(WSG_addWorkspaceStatus("picking", null, text), "选文件夹");
+	eq(WSG_addWorkspaceStatus("creating", null, text), "正在创建");
+	eq(WSG_addWorkspaceStatus("failed", null, text), "创建工作区失败", "没有原因时只显示标题");
+	eq(WSG_addWorkspaceStatus("failed", "", text), "创建工作区失败", "空原因同样只显示标题");
+	eq(WSG_addWorkspaceStatus("failed", "   ", text), "创建工作区失败", "只有空白的原因也折叠掉");
+	eq(WSG_addWorkspaceStatus("failed", "EACCES: 拒绝访问", text), "创建工作区失败：EACCES: 拒绝访问");
+	eq(WSG_addWorkspaceStatus("failed", new Error("磁盘满了"), text), "创建工作区失败：磁盘满了", "Error 也要能用");
+});
+
 console.log("== F 结构闸门 ==");
 
 check("grouping.js 是自包含注入文本：不含任何 import / export", () => {
@@ -604,7 +668,7 @@ check("grouping.js 是自包含注入文本：不含任何 import / export", () 
 });
 
 check("纯函数文件都是标准 ESM 具名导出（可被本测试直接 import）", () => {
-	for (const file of ["anchor.pure.js", "project.pure.js", "writer.pure.js"]) {
+	for (const file of ["anchor.pure.js", "pick.pure.js", "project.pure.js", "writer.pure.js"]) {
 		const source = fs.readFileSync(path.join(ROOT, "src", "grouping", file), "utf8");
 		ok(/^export (function|const) /m.test(source), `${file} 没有 export 声明`);
 	}
@@ -628,9 +692,27 @@ if (fs.existsSync(BUILT)) {
 		ok(built.includes('"data-wsg-hint": options.kind'), "空名提示已带上可机检的 data-wsg-hint（F2）");
 		ok(built.includes("WSG_nameHint(options.draft, text.nameEmpty)"), "提示是渲染期从 draft 派生的（F2，不依赖点击链路）");
 		ok(built.includes("// ==== anchor.pure.js ===="), "注入段含 anchor.pure.js");
+		ok(built.includes("// ==== pick.pure.js ===="), "注入段含 pick.pure.js（新功能的判定纯函数）");
 		ok(built.includes("// ==== project.pure.js ===="), "注入段含 project.pure.js");
 		ok(built.includes("// ==== writer.pure.js ===="), "注入段含 writer.pure.js");
 		ok(built.includes("// ==== sync.pure.js ===="), "注入段含 sync.pure.js");
+		// —— 新功能（2026-11-01）：组菜单「＋ 新建工作区…」 ——
+		ok(built.includes("onSessionRevealed, shortcuts, wsgPick }) {"), "E1：SessionTree 签名已接收 wsgPick");
+		ok(built.includes("\t\t\t\t\t\t\twsgPick: {"), "E2：SessionTree 调用处已传 wsgPick（7 Tab 层级正确）");
+		ok(built.includes("createWorkspace,") && built.includes("directoryFlowAvailable"), "E2：通道与可用性判据都在");
+		ok(built.includes("renderSlot,") && built.includes("wsgPick,"), "锚点 B：ctx 里带了 renderSlot 与 wsgPick");
+		ok(built.includes('id: "wsg-add"'), "组菜单里有「新建工作区」项");
+		ok(built.includes("＋ 新建工作区…"), "中文文案进了产物");
+		ok(built.includes('if (id === "wsg-add") setUi({ kind: "addws", bucketKey });'), "菜单选择分流到 addws 面板");
+		ok(built.includes("function WSG_AddWorkspaceFlow(props)"), "owner 端交互组件已注入");
+		ok(built.includes('props.renderSlot("sidebar.workspaces.directoryFlow", owner)'), "复用官方目录流槽位（同一套选文件夹 UI）");
+		ok(built.includes("WSG_commit(WSG_withMembership(state, workspaceId, groupId));"), "创建成功后按 F8 同一路径归组");
+		ok(built.includes("WSG_expandBucket"), "归组后展开目标组");
+		ok(built.includes("WSG_canAddWorkspace(ctx.wsgPick)"), "入口显隐用的是 I1 那条判据");
+		// 反目标（SPEC F11）：官方那条「＋ 添加工作区」链路一个字都没动
+		ok(built.includes("function WorkspacePickFlow({ t, open, anchorRef"), "官方 WorkspacePickFlow 定义原样保留");
+		ok(built.includes("startSession(workspaceId, { clearPreviousDraft: false });"), "官方 addOnly 流程的 onPick 行为原样保留（没被我们改写）");
+		ok(built.includes('addOnly: true,'), "官方 addOnly 用法原样保留");
 		ok(built.includes("cleanupApplied: sanitized.usedWorkspaceFilter"), "产物含 cleanupApplied（「谁有权清洗」的显式契约）");
 		ok(stripLineComments(built).includes("WSG_commit(projected.state)") === false, "产物里也没有自动写回清洗结果（事故二传手已拆除）");
 		ok(built.includes("exports.apply = apply;"), "官方收尾语句仍在");
@@ -638,6 +720,65 @@ if (fs.existsSync(BUILT)) {
 } else {
 	console.log("  · 跳过：fork/lib/client.js 不存在（先跑 node tools/build-fork.mjs）");
 }
+
+console.log("== J 反目标硬断言 + 闸门② 覆盖（REVIEW-2 的 I-1 / I-2 处置） ==");
+
+const UPSTREAM_PATH = path.join(ROOT, "src", "upstream", "ui-workspace.client.js");
+
+/** 多重集差：upstream 里有、built 里少了的行（按 upstream 里首次出现的顺序返回，每种一行） */
+function multisetMissing(upstreamText, builtText) {
+	const count = (text) => {
+		const map = new Map();
+		for (const line of text.split("\n")) map.set(line, (map.get(line) ?? 0) + 1);
+		return map;
+	};
+	const up = count(upstreamText);
+	const built = count(builtText);
+	const missing = [];
+	for (const [line, n] of up) {
+		if ((built.get(line) ?? 0) < n) missing.push(line);
+	}
+	return missing;
+}
+
+check("J1 反目标（SPEC F11）：产物相对官方原文只少了 3 行被我们替换掉的锚点行 —— 一条不多一条不少", () => {
+	const upstream = fs.readFileSync(UPSTREAM_PATH, "utf8");
+	const built = fs.readFileSync(BUILT, "utf8");
+	eq(
+		multisetMissing(upstream, built),
+		[
+			"\t\t\tconst workspaceMenuItems = [{",
+			"\t\tfunction SessionTree({ list, useSessionStatus, startSession, open, workspaces, ungroupedSessionIds, rowState, onLeaveArchivedOnly, workspaceReady, animationResetKey, usePanelInfo, onRenameRequest, onDeleteRequest, onSessionRenameRequest, renderSlot, insertWorkspaceBefore, nestWorkspaces, groupExpansion, setGroupExpanded, setSessionOrder, home, t, revealSessionId, onSessionRevealed, shortcuts }) {",
+			"\t\t\tconst groupRows = rootGroups.map((group) => renderGroup(group, 0));"
+		],
+		"官方缺失行清单变了：要么你改了 patch（改完请同步更新这条快照并写清原因），要么误伤了官方代码"
+	);
+});
+
+check("J2 锚点纪律（不依赖构建脚本、独立重算）：每条 patch 的 find 在官方原文里恰好命中 count 次", () => {
+	const upstream = fs.readFileSync(UPSTREAM_PATH, "utf8");
+	ok(PATCH_LIST.length >= 7, "patch 条数异常");
+	for (const patch of PATCH_LIST) {
+		const hits = upstream.split(patch.find).length - 1;
+		ok(hits === patch.count, `「${patch.name}」期望命中 ${patch.count} 次、实际 ${hits} 次`);
+	}
+});
+
+check("J3 闸门② 的主检查落在官方原文上（REVIEW-2 的 I-1 回归锁）", () => {
+	const source = fs.readFileSync(path.join(ROOT, "tools", "build-fork.mjs"), "utf8");
+	ok(source.includes("assertUpstreamIdentifiers(upstreamText)"), "构建脚本没有对**上游原文**跑标识符闸门 —— 我们自己插进去的名字会让产物计数恒真");
+	ok(/stripComments\(upstreamText\)/.test(source), "闸门②a 没在上游原文上计数");
+	ok(source.includes("assertProductIdentifiers(composed.text)"), "产物侧那道次级检查丢了（它挡的是 patch 把官方段落改坏）");
+});
+
+check("J4 失效路径与取消语义的结构锁（REVIEW-2 的 M-1 / M-2 / M-3 / M-6 回归锁）", () => {
+	const built = fs.readFileSync(BUILT, "utf8");
+	ok(built.includes("if (alive.current !== true) return;"), "异步回调缺 alive 守卫：用户点了取消，创建成功后界面仍会自己动");
+	ok(built.includes("const workspaceId = WSG_createdWorkspaceId(workspace);"), "结果归一没走纯函数");
+	ok(built.includes("WSG_addWorkspaceStatus(phase, message, text)"), "状态文案没走纯函数（M-1 会复发）");
+	ok(built.includes("setDirectoryBusy(true)"), "没接线官方那条「正在选目录」互斥通道（M-3）");
+	ok(built.includes("WSG_findGroup(state.groups, groupId) === void 0"), "finishAddWorkspace 缺组存在性守卫（M-6）");
+});
 
 console.log("");
 console.log(`结果：${passed} 项通过，${failures.length} 项失败`);
