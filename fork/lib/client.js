@@ -2571,7 +2571,7 @@ window.__ModuleLoader__.load({
 		function WorkspacePickFlow({ t, open, anchorRef, useWorkspaces, createWorkspace, useDirectoryFlow, renderDirectoryFlow, onPick, onClose, addOnly = false, onBusyChange, side = "bottom", selectedId }) {
 			const workspaceSnapshot = useWorkspaces((state) => state);
 			const workspaces = workspaceSnapshot.items;
-			const getAnchorRect = (0, react.useCallback)(() => anchorRef?.current?.getBoundingClientRect() ?? null, [anchorRef]);
+			const absentAnchor = (0, react.useRef)(null);
 			const [errorOpen, setErrorOpen] = (0, react.useState)(false);
 			const [modalError, setModalError] = (0, react.useState)(null);
 			const [flowOpen, setFlowOpen] = (0, react.useState)(false);
@@ -2664,7 +2664,7 @@ window.__ModuleLoader__.load({
 					onClose,
 					side,
 					portal: true,
-					getAnchorRect
+					anchorRef: anchorRef ?? absentAnchor
 				}),
 				open && !addIsTheOnlyEntry && !menuIsEmpty && workspaceSnapshot.phase === "pending" && (0, react_jsx_runtime.jsx)("div", {
 					className: WorkspacePicker_module_css_default.menuStatus,
@@ -2712,6 +2712,20 @@ window.__ModuleLoader__.load({
 				createWorkspace,
 				useDirectoryFlow,
 				renderDirectoryFlow: (owner) => renderSlot("conversation.hero.workspace.directoryFlow", owner),
+				selectedId,
+				onPick,
+				onClose
+			});
+		}
+		function WorkspacePickerFactory({ open, anchorRef, useWorkspaces, selectedId, onPick, onClose, createWorkspace, useDirectoryFlow, renderSlot, t }) {
+			return (0, react_jsx_runtime.jsx)(WorkspacePickFlow, {
+				t,
+				open,
+				anchorRef,
+				useWorkspaces,
+				createWorkspace,
+				useDirectoryFlow,
+				renderDirectoryFlow: (owner) => renderSlot("workspace.picker.directoryFlow", owner),
 				selectedId,
 				onPick,
 				onClose
@@ -5084,6 +5098,7 @@ window.__ModuleLoader__.load({
 				subscribe: (listener) => ctx.on("connection/reset", listener)
 			};
 			const pickerFlowSource = flowSource("conversation.hero.workspace.directoryFlow");
+			const factoryFlowSource = flowSource("workspace.picker.directoryFlow");
 			const openSession = (sessionId) => {
 				uiWorkspace.openSession(sessionId);
 			};
@@ -5241,6 +5256,10 @@ window.__ModuleLoader__.load({
 				createWorkspace: (input) => workspaces.create(input),
 				hooks: { directoryFlow: pickerFlowSource }
 			});
+			const factoryInjected = () => ({
+				createWorkspace: (input) => workspaces.create(input),
+				hooks: { directoryFlow: factoryFlowSource }
+			});
 			ctx.slots.inject("sidebar.workspaces", () => ctx.slots.register({
 				name: "sidebar.workspaces",
 				children: {
@@ -5262,7 +5281,8 @@ window.__ModuleLoader__.load({
 					},
 					"sidebar.session.row.leading": {
 						kind: "list",
-						scope: "root"
+						scope: "root",
+						inline: true
 					},
 					"sidebar.session.row.hover": {
 						kind: "list",
@@ -5358,6 +5378,16 @@ window.__ModuleLoader__.load({
 				inject: pickerInjected,
 				locale: NS
 			}, WorkspacePicker));
+			ctx.slots.registerFactory({
+				name: "workspace.picker",
+				scope: "root",
+				children: { "workspace.picker.directoryFlow": {
+					kind: "single",
+					scope: "root"
+				} },
+				inject: factoryInjected,
+				locale: NS
+			}, WorkspacePickerFactory);
 		}
 		/**
 		* The activity a Host `workspace/session-active` refusal reported, or nothing
@@ -7096,7 +7126,7 @@ window.__ModuleLoader__.load({
 		}
 		exports.apply = apply;
 		exports.inject = inject;
-		try { globalThis.__wsgForkLoaded = "0.2.1-rc.5+wsg.1"; } catch (error) { void error }
+		try { globalThis.__wsgForkLoaded = "0.2.1-rc.5+wsg.2"; } catch (error) { void error }
 		return module.exports;
 	}
 });

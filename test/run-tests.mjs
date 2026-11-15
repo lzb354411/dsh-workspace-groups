@@ -741,15 +741,30 @@ function multisetMissing(upstreamText, builtText) {
 	return missing;
 }
 
-check("J1 反目标（SPEC F11）：产物相对官方原文只少了 3 行被我们替换掉的锚点行 —— 一条不多一条不少", () => {
+// J1 快照：产物相对官方原文「少了哪几行官方原句」。每一条都必须能对上某个 patch 的 find
+// （patch 用 replace 把原句换掉 → 这句就少了一次），因此清单变了只有两种可能：
+//   ① 你新增/改动了 patch —— 那就把新少掉的行补进下面这份清单，并在注释里写明是哪个 patch、为什么；
+//   ② patch 把官方代码改坏了（误伤）—— 这种情况下清单里会出现「不该少」的官方行。
+// 2026-11-15 增补（0.2.2-rc.3 宿主适配，见 src/patches/adapt-0.2.2-rc.3.mjs）：
+//   适配 B1 把 `const getAnchorRect = …` 换成 `const absentAnchor = …`；
+//   适配 B2 把 Menu 的 `getAnchorRect` 属性换成 `anchorRef: anchorRef ?? absentAnchor`；
+//   适配 C1 把 leading 子槽位那行 `scope: "root"` 换成 `scope: "root",`（补 inline: true）。
+//   三条都是「官方原句被替换」而非误伤：官方那两行在 0.2.2 的 primitives 里已经不存在（getAnchorRect 被删）。
+check("J1 反目标（SPEC F11）：产物相对官方原文只少了 6 行被我们替换掉的锚点行 —— 一条不多一条不少", () => {
 	const upstream = fs.readFileSync(UPSTREAM_PATH, "utf8");
 	const built = fs.readFileSync(BUILT, "utf8");
 	eq(
 		multisetMissing(upstream, built),
 		[
 			"\t\t\tconst workspaceMenuItems = [{",
+			// 适配 B1（0.2.2）
+			"\t\t\tconst getAnchorRect = (0, react.useCallback)(() => anchorRef?.current?.getBoundingClientRect() ?? null, [anchorRef]);",
+			// 适配 B2（0.2.2）
+			"\t\t\t\t\tgetAnchorRect",
 			"\t\tfunction SessionTree({ list, useSessionStatus, startSession, open, workspaces, ungroupedSessionIds, rowState, onLeaveArchivedOnly, workspaceReady, animationResetKey, usePanelInfo, onRenameRequest, onDeleteRequest, onSessionRenameRequest, renderSlot, insertWorkspaceBefore, nestWorkspaces, groupExpansion, setGroupExpanded, setSessionOrder, home, t, revealSessionId, onSessionRevealed, shortcuts }) {",
-			"\t\t\tconst groupRows = rootGroups.map((group) => renderGroup(group, 0));"
+			"\t\t\tconst groupRows = rootGroups.map((group) => renderGroup(group, 0));",
+			// 适配 C1（0.2.2）：同一行加了逗号，原句就少了一次
+			"\t\t\t\t\t\tscope: \"root\""
 		],
 		"官方缺失行清单变了：要么你改了 patch（改完请同步更新这条快照并写清原因），要么误伤了官方代码"
 	);

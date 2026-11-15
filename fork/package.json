@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-client-ui-workspace",
-  "version": "0.2.1-rc.5+wsg.1",
-  "description": "本地改写版（dsh-workspace-groups 项目）：官方工作区侧栏列表的逐字副本 + 自定义分组层。包名必须与官方一致，因为该条目被 9 个包 inject 等待；+wsg.1 后缀标明这是本地改写版而非官方发布。",
+  "version": "0.2.1-rc.5+wsg.2",
+  "description": "本地改写版（dsh-workspace-groups 项目）：官方工作区侧栏列表的逐字副本 + 自定义分组层。包名必须与官方一致，因为该条目被 9 个包 inject 等待；+wsg.2 后缀标明这是本地改写版而非官方发布（本版补齐 DSH 0.2.2-rc.3 宿主的 workspace.picker 席位与 Menu 锚点 API）。",
   "type": "module",
   "main": "lib/index.js",
   "types": "lib/types/index.d.ts",
@@ -39,6 +39,6 @@
   },
   "license": "MIT",
   "peerDependencies": {
-    "@deepseek-ai/cordis": "~4.0.5"
+    "@deepseek-ai/cordis": "~4.1.0"
   }
 }

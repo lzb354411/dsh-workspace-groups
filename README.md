@@ -28,11 +28,11 @@ node tools\sync.mjs
 
 | 步 | 做什么 | 判据 |
 |---|---|---|
-| 1 | `node tools\build-fork.mjs` | 7 条锚点全命中、语法与两道标识符闸门通过 |
+| 1 | `node tools\build-fork.mjs` | 14 条锚点（核心 7 + 0.2.2 宿主适配 7）全命中、语法与两道标识符闸门通过 |
 | 2 | 复制 `fork\lib\client.js` → `E:\2-agent-hub\02-dsh-dev\staging\v1\dsh-workspace-groups-fork\lib\client.js` | 字节数/SHA256 与产物一致 |
 | 3 | 复制同一个文件 → `~\.dsh\profiles\desktop\_packages\v1\dsh-workspace-groups-fork\lib\client.js`（实装侧暂存包库 = 安装源） | 同上 |
 | 4 | 在 `~\.dsh\profiles\desktop` 跑 `pnpm install` | node_modules 里的副本与上面两份逐字一致 |
-| 5 | 重启 DSH 外壳 | `globalThis.__wsgForkLoaded === "0.2.1-rc.5+wsg.1"` 且 `__wsgGrouping.version === "wsg-grouping-3"` |
+| 5 | 重启 DSH 外壳 | `globalThis.__wsgForkLoaded === "0.2.1-rc.5+wsg.2"` 且 `__wsgGrouping.version === "wsg-grouping-3"` |
 
 > ⚠ **2026-11-01 踩过的坑（别重演）**：只做第 ① 步（`sync.mjs` 写 `node_modules`）时，刷新页面确实立刻生效；但**DSH 重启时 pnpm 会按 profile 的 `file:` 依赖从 `_packages\v1\` 重新装载**，把 `node_modules` 里的改动整份还原 → 界面上的新功能"用着用着就没了"。所以任何要留下来的改动都必须走完 ②。
 > ⚠ `staging\v1\dsh-workspace-groups-fork` 是**实装权威产物**：2026-11-01 由「运维-DSH全量体检」项目把它从 rc.2 基座**迁移到 rc.5**（宿主同期也是 rc.5）。本项目已在同日把 `src\upstream\` 换成官方 rc.5 副本（见 `src/upstream/README.md`），所以从本工程重跑构建**不会再**把它退回 rc.2。
@@ -105,10 +105,14 @@ node test\host-state.test.mjs          # Host 半边存取逻辑（假 ctx + 临
 
 - 需求与验收判据：`SPEC.md`｜方案与风险：`PLAN.md`｜依据清单（12 条来源 + 实测记录）：`REFERENCES.md`
 - 逐任务留痕：`PROGRESS.md`｜坑与事故：`NOTES.md`｜独立审查：`REVIEW-1.md`
+- 宿主适配（2026-11-15，DSH 0.2.2-rc.3）：`ADAPT-0.2.2-rc.3.md`（根因、7 条补丁、验证记录、待办）
 - 官方测绘：`RECON-ui-workspace.md`（官方代码结构与插点，带行号）、`RECON-client-loader.md`（客户端插件加载机制与外部位、槽位遮蔽规则）
 - 关键官方依据：`docs/subsystems/slots.zh.md`（`single` 槽位渲染 priority 胜者；重复声明别人的 child 会激活失败）、`docs/subsystems/web-client.zh.md`
 - 本机同类项目参照：`../dsh-desktop-restart-button`（最小插件形态：Host 半边 + Client 半边 + 组合补丁）、`../dsh-balance-widget-patch`
-- DSH 版本：`0.2.1-rc.5`（desktop profile）；本项目的 fork 基座与之一致（`0.2.1-rc.5+wsg.1`）。2026-11-01 之前基座是 rc.2，那次升级由「运维-DSH全量体检」项目先做（见 `README` §二 的实装闭环说明）。
+- DSH 版本：宿主 `0.2.2-rc.3`（desktop profile）；本项目的 fork **基座**仍是官方 `0.2.1-rc.5`（即 `src/upstream/` 与 `UPSTREAM_PIN`），
+  产物版本标记 `0.2.1-rc.5+wsg.2`。2026-11-15 针对 0.2.2-rc.3 宿主补了 7 条适配锚点
+  （`workspace.picker` 席位 / `Menu` 锚点 API / `leading` inline），详见 `ADAPT-0.2.2-rc.3.md`。
+  2026-11-01 之前基座是 rc.2，那次升级由「运维-DSH全量体检」项目先做（见 `README` §二 的实装闭环说明）。
 - **许可**：本项目以 **MIT** 发布（见 `LICENSE`）。其中 `src/upstream/`、`fork/` 基于 DeepSeek Harness 官方包 `@deepseek-ai/dsh-client-ui-workspace`（同为 MIT 许可），其许可证原文保留在 `fork/LICENSE`，来源、字节数与 SHA256 见 `src/upstream/README.md`。
 
 ## 整理说明（2026-10-25 工作区重组）

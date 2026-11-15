@@ -2,14 +2,16 @@
  * src/patches/patches.mjs —— 对官方 client.js 的「锚点式改动清单」
  *
  * 契约（PLAN.md 第五节）：
- *   export const patches = [{ name, find, replace, count }]
+ *   corePatches / adaptPatches = [{ name, find, replace, count }]，最终合成
+ *   `export const patches = [...corePatches, ...adaptPatches]` 供 tools/build-fork.mjs 使用。
  *   - find 必须是官方原文里**真实存在**的片段（含缩进，官方文件是 LF 换行 + Tab 缩进）。
  *   - count 是期望命中次数（默认 1）；构建时命中次数 != count → 立刻失败并打印原文片段，
  *     **绝不静默跳过**（官方升级后锚点漂移必须被立刻发现）。
  *   - 多条 patch 按数组顺序依次应用，后面的 patch 在前面的结果上继续查找。
  *
- * 本轮内容：① 接管探针（保留，不改变任何界面）；② 分组层接入官方渲染与拖动提交（A~D 四条锚点）；
+ * 本文件（corePatches）内容：① 接管探针（保留，不改变任何界面）；② 分组层接入官方渲染与拖动提交（A~D 四条锚点）；
  *          ③ 组菜单「＋ 新建工作区…」的通道（E1/E2 两条锚点，2026-11-01 新增）。
+ * 宿主适配补丁（0.2.2-rc.3）在 `src/patches/adapt-0.2.2-rc.3.mjs`，本文件末尾合并导出。
  * 已移除：曾在中文 / 英文侧栏标题后加「· WSG」的两条临时标记 —— 交付物**不改官方文案**
  * （SPEC F11：官方原有功能与外观一字不改）。「跑的是我们这份代码」改由 ① 的
  * `globalThis.__wsgForkLoaded` 单独承担，它不出现在界面里。
@@ -25,6 +27,9 @@
  *   - 分组层插点 L5350（rc.2 L5349）`\t\texports.apply = apply;`
  *   ⇒ rc.2 → rc.5 官方改动很小：**行号只整体 +1 左右**，7 条锚点一字未改、全部仍命中 1 次。
  */
+
+// 0.2.2-rc.3 宿主适配补丁（独立文件；本轮新增 workspace.picker 席位 / Menu 锚点 API / inline 席位）
+import { adaptPatches } from "./adapt-0.2.2-rc.3.mjs";
 
 const T1 = "\t";
 const T2 = "\t\t";
@@ -115,11 +120,11 @@ const ANCHOR_E2_REPLACE = [
 	T7 + "},"
 ].join("\n");
 
-export const patches = [
+const corePatches = [
 	{
 		name: "标记①：点亮 globalThis.__wsgForkLoaded（接管成功探针）",
 		find: T2 + "return module.exports;",
-		replace: '\t\ttry { globalThis.__wsgForkLoaded = "0.2.1-rc.5+wsg.1"; } catch (error) { void error }\n' + T2 + "return module.exports;",
+		replace: '\t\ttry { globalThis.__wsgForkLoaded = "0.2.1-rc.5+wsg.2"; } catch (error) { void error }\n' + T2 + "return module.exports;",
 		count: 1
 	},
 	{
@@ -159,3 +164,6 @@ export const patches = [
 		count: 1
 	}
 ];
+
+/** 核心 7 条 + 0.2.2-rc.3 适配 7 条（顺序：先核心，后适配）。 */
+export const patches = [...corePatches, ...adaptPatches];
