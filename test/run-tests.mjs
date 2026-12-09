@@ -438,6 +438,14 @@ check("G4 名字两侧空白一律 trim（与 Host 同规则）", () => {
 	eq(WSG_sanitizeState({ version: 1, groups: [{ id: A(), name: "  工作  ", order: 0 }], membership: {} }, []).state.groups[0].name, "工作");
 });
 
+check("G4b 成员指向的组 id 也按同一规则 trim，不能把有效归属当残骸删掉", () => {
+	const raw = { version: 1, groups: [{ id: ` ${A()} `, name: "工作", order: 0 }], membership: { w1: ` ${A()} ` } };
+	const out = WSG_sanitizeState(raw, ["w1"]);
+	eq(out.state.groups[0].id, A());
+	eq(out.state.membership, { w1: A() }, "组 id 与 membership 必须归一到同一个键");
+	eq(out.changed, true, "规范化后的干净状态应写回一次");
+});
+
 check("G5 要不要采纳远端状态：I2 与 C1 两种情形答案相反，刻意如此", () => {
 	eq(WSG_shouldApplyRemote({ loaded: false, localRev: 0, revAtRequest: 0 }), true, "没加载过 → 磁盘赢（否则第一次操作就把真状态覆盖成空）");
 	eq(WSG_shouldApplyRemote({ loaded: false, localRev: 3, revAtRequest: 3 }), true, "没加载过时本地改动不算数（基线不可信）");

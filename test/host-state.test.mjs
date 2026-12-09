@@ -135,7 +135,7 @@ await test('apply 注册且仅注册一条 exact 路由，路径正确', () => {
   assert.equal(ctxBox.routes[0].kind, 'exact')
   assert.equal(ctxBox.routes[0].path, '/dsh-workspace-groups/state')
   assert.deepEqual(inject, ['webServer'])
-  assert.equal(name, 'dsh-workspace-groups')
+  assert.equal(name, '@lzb354411/dsh-workspace-groups')
   assert.equal(resolveStateFile({ DSH_HOME: root }), stateFile)
   // DSH_HOME 缺省时应落到 ~/.dsh/storages/workspace-groups.json（与 DSH 自己的数据同目录）。
   assert.equal(resolveStateFile({}), join(homedir(), '.dsh', 'storages', 'workspace-groups.json'))

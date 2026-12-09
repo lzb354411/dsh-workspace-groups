@@ -107,8 +107,9 @@ export function WSG_sanitizeState(raw, workspaceIds) {
 	const rawMembership = raw.membership !== null && typeof raw.membership === "object" ? raw.membership : {};
 	const membership = {};
 	for (const workspaceId of Object.keys(rawMembership)) {
-		const groupId = rawMembership[workspaceId];
-		if (typeof groupId !== "string" || !idSet.has(groupId)) continue;
+		const rawGroupId = rawMembership[workspaceId];
+		const groupId = typeof rawGroupId === "string" ? rawGroupId.trim() : "";
+		if (groupId === "" || !idSet.has(groupId)) continue;
 		if (known !== void 0 && !known.has(workspaceId)) continue;
 		membership[workspaceId] = groupId;
 	}

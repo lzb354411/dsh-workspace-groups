@@ -36,7 +36,7 @@ const NODE_MODULES =
 	path.join(os.homedir(), ".dsh", "profiles", "desktop", "node_modules");
 
 const FORK_NAME = "@deepseek-ai/dsh-client-ui-workspace";
-const WSG_NAME = "dsh-workspace-groups";
+const WSG_NAME = "@lzb354411/dsh-workspace-groups";
 const PLUGIN_LIB_SRC = path.join(ROOT, "plugin", "lib");
 
 const sha256 = (p) => crypto.createHash("sha256").update(fs.readFileSync(p)).digest("hex");

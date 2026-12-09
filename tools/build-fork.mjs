@@ -506,14 +506,19 @@ log(`[输出] ${rel(OUT)}  ${outBuf.length} 字节  SHA256=${outSha}`);
 
 if (CHECK) {
 	log("== --check：只校验不写文件 ==");
+	let currentSha = null;
 	if (fs.existsSync(OUT)) {
-		const cur = sha256(fs.readFileSync(OUT));
-		log(`  现有产物 SHA256=${cur}`);
-		log(`  与本次合成结果${cur === outSha ? "一致（产物是最新的）✅" : "不一致（需要重新构建）⚠️"}`);
+		currentSha = sha256(fs.readFileSync(OUT));
+		log(`  现有产物 SHA256=${currentSha}`);
+		log(`  与本次合成结果${currentSha === outSha ? "一致（产物是最新的）✅" : "不一致（需要重新构建）⚠️"}`);
 	} else {
 		log(`  现有产物不存在（${rel(OUT)}）——需要执行一次不带 --check 的构建`);
 	}
 	log("");
+	if (currentSha !== outSha) {
+		log("用户现在要做什么：运行 node tools/build-fork.mjs 重新构建产物。");
+		process.exit(1);
+	}
 	log("用户现在要做什么：什么都不用做。");
 	process.exit(0);
 }
