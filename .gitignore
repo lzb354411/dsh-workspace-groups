@@ -11,6 +11,13 @@ env/
 .espree-*/
 .tsbuildinfo
 
+# ---- 构建与发布产物 ----
+dist/
+build/
+coverage/
+out/
+*.tgz
+
 # ---- 缓存与字节码 ----
 __pycache__/
 *.py[cod]
@@ -51,6 +58,7 @@ tmp/
 *.keystore
 .credentials.yaml
 *.credentials.yaml
+.npmrc
 credentials.json
 auth.json
 token-ledger.json

@@ -5694,8 +5694,9 @@ window.__ModuleLoader__.load({
 			const rawMembership = raw.membership !== null && typeof raw.membership === "object" ? raw.membership : {};
 			const membership = {};
 			for (const workspaceId of Object.keys(rawMembership)) {
-				const groupId = rawMembership[workspaceId];
-				if (typeof groupId !== "string" || !idSet.has(groupId)) continue;
+				const rawGroupId = rawMembership[workspaceId];
+				const groupId = typeof rawGroupId === "string" ? rawGroupId.trim() : "";
+				if (groupId === "" || !idSet.has(groupId)) continue;
 				if (known !== void 0 && !known.has(workspaceId)) continue;
 				membership[workspaceId] = groupId;
 			}
@@ -7126,7 +7127,7 @@ window.__ModuleLoader__.load({
 		}
 		exports.apply = apply;
 		exports.inject = inject;
-		try { globalThis.__wsgForkLoaded = "0.2.1-rc.5+wsg.2"; } catch (error) { void error }
+		try { globalThis.__wsgForkLoaded = "0.2.1-rc.5+wsg.3"; } catch (error) { void error }
 		return module.exports;
 	}
 });

@@ -1,40 +1,95 @@
-﻿# 安装 dsh-workspace-groups 到 DSH 桌面端（系统级操作）
-# 说明：中文放在 .ps1 里（UTF-8 带 BOM），因为 .bat 里的 UTF-8 中文会被 cmd.exe 按 GBK 解析而拆坏命令。
-$ErrorActionPreference = 'Continue'
+﻿[CmdletBinding(SupportsShouldProcess = $true)]
+param(
+  [string]$Version = '0.1.0'
+)
+
+$ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
-$cli = Join-Path $env:LOCALAPPDATA 'Programs\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd'
+$profileDir = if ($env:DSH_PROFILE_DIR) { $env:DSH_PROFILE_DIR } else { Join-Path $env:USERPROFILE '.dsh\profiles\desktop' }
+$dshHome = if ($env:DSH_HOME) { $env:DSH_HOME } else { Join-Path $env:USERPROFILE '.dsh' }
+$profilePackage = Join-Path $profileDir 'package.json'
+$targetParent = Join-Path (Join-Path $profileDir '_packages') $Version
+$targetPlugin = Join-Path $targetParent 'dsh-workspace-groups'
+$targetFork = Join-Path $targetParent 'dsh-workspace-groups-fork'
+$sourcePlugin = if (Test-Path (Join-Path $here 'dsh-workspace-groups\package.json')) { Join-Path $here 'dsh-workspace-groups' } else { Join-Path $here 'plugin' }
+$sourceFork = if (Test-Path (Join-Path $here 'dsh-workspace-groups-fork\package.json')) { Join-Path $here 'dsh-workspace-groups-fork' } else { Join-Path $here 'fork' }
+$stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+$backupRoot = Join-Path (Join-Path $dshHome '_backup') "$stamp-dsh-workspace-groups"
+$utf8 = [System.Text.UTF8Encoding]::new($false)
 
-Write-Host '============================================================'
-Write-Host ' dsh-workspace-groups  安装'
-Write-Host ' 把本插件装进 DSH 桌面端（系统级操作，会影响所有工作区）'
-Write-Host ' 装完之后必须重启一次 DSH 才会完全生效'
-Write-Host '============================================================'
-Write-Host ''
-
-if (-not (Test-Path $cli)) {
-  Write-Host '[错误] 找不到 DSH 命令行工具：'
-  Write-Host "       $cli"
-  Write-Host '       请确认 DeepSeek Harness 装在哪里，或改用项目 README 第二节里的命令。'
-  exit 1
+function Set-JsonProp($Target, [string]$Name, $Value) {
+  if ($Target.PSObject.Properties.Name -contains $Name) {
+    $Target.$Name = $Value
+  } else {
+    $Target | Add-Member -NotePropertyName $Name -NotePropertyValue $Value
+  }
 }
 
-$plugin = Join-Path $here 'plugin'
-$spec = 'file:' + ($plugin -replace '\\', '/')
-Write-Host "插件目录：$plugin"
-Write-Host ''
-Write-Host '当前状态：'
-& $cli plugin --profile desktop why dsh-workspace-groups
-Write-Host ''
-Write-Host '开始安装（先卸旧版再装，确保文件被重新复制）…'
-& $cli plugin --profile desktop remove dsh-workspace-groups 2>&1 | Out-Null
-& $cli plugin --profile desktop add $spec
-Write-Host ''
-if ($LASTEXITCODE -ne 0) {
-  Write-Host '[失败] 安装没有成功，请把上面的报错整段发我。'
-  exit 1
+function Read-JsonFile([string]$Path) {
+  return Get-Content -LiteralPath $Path -Raw -Encoding utf8 | ConvertFrom-Json
 }
-Write-Host '安装完成。'
-Write-Host '请重启 DSH：托盘图标右键 → 退出，然后双击桌面图标重新打开。'
-Write-Host ''
-Write-Host '想撤销这次安装：双击本项目里的 rollback.bat'
-exit 0
+
+function Write-JsonFile([string]$Path, $Value) {
+  [System.IO.File]::WriteAllText($Path, (($Value | ConvertTo-Json -Depth 100) + [Environment]::NewLine), $utf8)
+}
+
+function Copy-Package([string]$Source, [string]$Target, [string[]]$Items) {
+  if (Test-Path -LiteralPath $Target) {
+    Copy-Item -LiteralPath $Target -Destination (Join-Path $backupRoot (Split-Path $Target -Leaf)) -Recurse -Force
+    Remove-Item -LiteralPath $Target -Recurse -Force
+  }
+  New-Item -ItemType Directory -Path $Target -Force | Out-Null
+  foreach ($item in $Items) {
+    Copy-Item -LiteralPath (Join-Path $Source $item) -Destination $Target -Recurse -Force
+  }
+}
+
+if (-not (Test-Path -LiteralPath $profilePackage)) { throw "找不到 profile 配置：$profilePackage" }
+if (-not (Test-Path -LiteralPath (Join-Path $sourcePlugin 'package.json'))) { throw "找不到插件包：$sourcePlugin" }
+if (-not (Test-Path -LiteralPath (Join-Path $sourceFork 'package.json'))) { throw "找不到 fork 包：$sourceFork" }
+if (-not (Get-Command pnpm -ErrorAction SilentlyContinue)) { throw '找不到 pnpm，请先修复运行环境。' }
+
+$pluginManifest = Read-JsonFile (Join-Path $sourcePlugin 'package.json')
+$forkManifest = Read-JsonFile (Join-Path $sourceFork 'package.json')
+if ($pluginManifest.name -ne '@lzb354411/dsh-workspace-groups') { throw "插件包名不正确：$($pluginManifest.name)" }
+if ($forkManifest.name -ne '@deepseek-ai/dsh-client-ui-workspace') { throw "fork 包名不正确：$($forkManifest.name)" }
+
+if (-not $PSCmdlet.ShouldProcess($profileDir, "安装 dsh-workspace-groups $Version 到实装侧")) { return }
+
+New-Item -ItemType Directory -Path $backupRoot -Force | Out-Null
+Copy-Item -LiteralPath $profilePackage -Destination (Join-Path $backupRoot 'package.json') -Force
+Copy-Package $sourcePlugin $targetPlugin @('lib', 'cordis.patch.yml', 'locale', 'icon.svg', 'package.json', 'README.md', 'LICENSE', 'NOTICE.md', 'SECURITY.md')
+Copy-Package $sourceFork $targetFork @('lib', 'package.json', 'README.md', 'LICENSE')
+
+$installedPluginPath = Join-Path $targetPlugin 'package.json'
+$installedPlugin = Read-JsonFile $installedPluginPath
+$installedPlugin.dependencies.'@deepseek-ai/dsh-client-ui-workspace' = 'file:../dsh-workspace-groups-fork'
+Write-JsonFile $installedPluginPath $installedPlugin
+
+$profile = Read-JsonFile $profilePackage
+if ($null -eq $profile.dsh) { Set-JsonProp $profile 'dsh' ([pscustomobject]@{}) }
+if ($null -eq $profile.dsh.profile) { Set-JsonProp $profile.dsh 'profile' ([pscustomobject]@{}) }
+$bundles = @($profile.dsh.profile.bundles | Where-Object { $_ -ne 'dsh-workspace-groups' -and $_ -ne '@lzb354411/dsh-workspace-groups' })
+$bundles += '@lzb354411/dsh-workspace-groups'
+Set-JsonProp $profile.dsh.profile 'bundles' $bundles
+if ($null -eq $profile.dependencies) { Set-JsonProp $profile 'dependencies' ([pscustomobject]@{}) }
+Set-JsonProp $profile.dependencies '@lzb354411/dsh-workspace-groups' ('file:' + ($targetPlugin -replace '\\', '/'))
+if ($profile.dependencies.PSObject.Properties.Name -contains 'dsh-workspace-groups') {
+  $profile.dependencies.PSObject.Properties.Remove('dsh-workspace-groups')
+}
+Write-JsonFile $profilePackage $profile
+
+Push-Location $profileDir
+try {
+  & pnpm install --config.auto-install-peers=false
+  if ($LASTEXITCODE -ne 0) { throw "pnpm install 失败，退出码 $LASTEXITCODE" }
+} catch {
+  Copy-Item -LiteralPath (Join-Path $backupRoot 'package.json') -Destination $profilePackage -Force
+  throw
+} finally {
+  Pop-Location
+}
+
+Write-Host "安装完成：$targetPlugin"
+Write-Host "备份位置：$backupRoot"
+Write-Host '请重启 DSH，然后在侧栏确认「＋ 新建分组」可见。'

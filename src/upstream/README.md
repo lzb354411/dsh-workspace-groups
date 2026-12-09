@@ -21,7 +21,7 @@ rc.2 那一版留在同目录 `ui-workspace.client.js.bak-20261101-155616`（232
 ## 升级 DSH 后怎么重新取（原文命令）
 
 ```powershell
-cd E:\DSH\03-DSH-plugins\dsh-workspace-groups
+# 在仓库根目录执行
 node tools\extract-upstream.mjs "C:\Users\<用户>\AppData\Local\Programs\DeepSeek Harness\resources\app.asar" src\upstream
 node tools\build-fork.mjs --check
 ```

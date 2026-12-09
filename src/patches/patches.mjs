@@ -124,7 +124,7 @@ const corePatches = [
 	{
 		name: "标记①：点亮 globalThis.__wsgForkLoaded（接管成功探针）",
 		find: T2 + "return module.exports;",
-		replace: '\t\ttry { globalThis.__wsgForkLoaded = "0.2.1-rc.5+wsg.2"; } catch (error) { void error }\n' + T2 + "return module.exports;",
+		replace: '\t\ttry { globalThis.__wsgForkLoaded = "0.2.1-rc.5+wsg.3"; } catch (error) { void error }\n' + T2 + "return module.exports;",
 		count: 1
 	},
 	{

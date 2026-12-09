@@ -25,7 +25,7 @@ import { join } from 'node:path'
 import { StateValidationError, readState, validateState, writeState } from './state-store.js'
 
 /** 稳定的 Cordis 插件名（与包名一致）。 */
-export const name = 'dsh-workspace-groups'
+export const name = '@lzb354411/dsh-workspace-groups'
 
 /** 需要宿主提供的能力：嵌入式 Web 服务器（用来注册路由）。 */
 export const inject = ['webServer']

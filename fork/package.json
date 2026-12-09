@@ -1,24 +1,25 @@
 {
   "name": "@deepseek-ai/dsh-client-ui-workspace",
-  "version": "0.2.1-rc.5+wsg.2",
-  "description": "本地改写版（dsh-workspace-groups 项目）：官方工作区侧栏列表的逐字副本 + 自定义分组层。包名必须与官方一致，因为该条目被 9 个包 inject 等待；+wsg.2 后缀标明这是本地改写版而非官方发布（本版补齐 DSH 0.2.2-rc.3 宿主的 workspace.picker 席位与 Menu 锚点 API）。",
+  "version": "0.2.1-rc.5+wsg.3",
+  "description": "Modified DeepSeek Harness workspace sidebar client, bundled by @lzb354411/dsh-workspace-groups under the official module name.",
   "type": "module",
   "main": "lib/index.js",
-  "types": "lib/types/index.d.ts",
   "exports": {
     ".": {
-      "types": "./lib/types/index.d.ts",
       "default": "./lib/index.js"
     },
     "./client": {
-      "types": "./lib/types/client/index.d.ts",
       "default": "./lib/client.js"
     },
-    "./src/*": "./src/*",
-    "./package.json": "./package.json",
-    "./locale/*.json": "./locale/*.json"
+    "./package.json": "./package.json"
   },
+  "files": [
+    "lib",
+    "README.md",
+    "LICENSE"
+  ],
   "dsh": {
+    "manifestVersion": 1,
     "client": {
       "inject": [
         "@deepseek-ai/dsh-api-remote-access",
@@ -35,10 +36,27 @@
         "@deepseek-ai/dsh-client-ui-sidebar"
       ],
       "platform": "web"
-    }
+    },
+    "capabilities": [
+      "client:ui"
+    ],
+    "labels": [
+      "mirror"
+    ],
+    "upstream": "https://github.com/deepseek-ai/deepseek-harness"
   },
-  "license": "MIT",
   "peerDependencies": {
-    "@deepseek-ai/cordis": "~4.1.0"
-  }
+    "@deepseek-ai/dsh": ">=0.2.2-0 <0.3.0"
+  },
+  "engines": {
+    "dsh": ">=0.2.2-0 <0.3.0",
+    "node": ">=24.9.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lzb354411/dsh-workspace-groups.git",
+    "directory": "fork"
+  },
+  "homepage": "https://github.com/lzb354411/dsh-workspace-groups/tree/main/fork",
+  "license": "MIT"
 }

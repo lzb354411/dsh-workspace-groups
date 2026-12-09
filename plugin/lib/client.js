@@ -12,7 +12,7 @@
  * 返回 { name, inject, apply }；无 JSX、无构建步骤。
  */
 window.__ModuleLoader__.load({
-  id: "dsh-workspace-groups",
+  id: "@lzb354411/dsh-workspace-groups",
   factory(require) {
     /** 平台模块表里我们关心的说明符（fork 的客户端半边依赖其中 5 个）。 */
     const SPECIFIERS = [
@@ -58,6 +58,6 @@ window.__ModuleLoader__.load({
       }
     }
 
-    return { name: "dsh-workspace-groups", inject: ["slots"], apply };
+    return { name: "@lzb354411/dsh-workspace-groups", inject: ["slots"], apply };
   },
 });

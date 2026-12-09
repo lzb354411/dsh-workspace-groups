@@ -1,0 +1,14 @@
+{
+  "name": "dsh-workspace-groups-project",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node tools/build-fork.mjs",
+    "check": "node tools/build-fork.mjs --check",
+    "test": "node test/run-tests.mjs && node test/host-state.test.mjs && node test/build-check.test.mjs && node test/release.test.mjs",
+    "package": "node tools/build-fork.mjs && node tools/package-release.mjs"
+  },
+  "engines": {
+    "node": ">=24.9.0"
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Workspace groups",
+    "description": "Adds custom collapsible groups to the DSH sidebar workspace list. Drag workspaces into groups, reorder groups, or create a workspace from a group menu. Official workspace and session actions remain available."
+  }
+}
