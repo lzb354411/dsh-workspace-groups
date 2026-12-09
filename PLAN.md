@@ -1,4 +1,6 @@
-# PLAN：DSH 侧栏工作区分组（对应 SPEC v1）
+# PLAN：DSH 侧栏工作区分组（历史方案）
+
+> 本文保留 2026-10-20 的实施设计。当前版本、验证状态与发布信息以 `README.md`、`PROGRESS.md` 和 `ACCEPTANCE.md` 为准。（对应 SPEC v1）
 
 > 规模：项目档 ｜ 依据：`SPEC.md`（F1–F13）、`REFERENCES.md`（S1–S12 + 实测记录）、`RECON-ui-workspace.md`、`RECON-client-loader.md`
 

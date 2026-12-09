@@ -2,6 +2,17 @@
 
 > 计划：PLAN.md ｜ 隔离：本项目 `git init`（新项目）；系统级改动前已备份 profile → `<备份根>\_backup\20261020-104056\<用户主目录>\.dsh\profiles\desktop\` ｜ 开始：2026-10-20 10:05
 
+## 当前快照（2026-12-09，0.1.0 发布候选）
+
+- 本地 `main` 与 `origin/main` 在收尾前均为 `cd67c52`；远端仓库为 PUBLIC，原先没有 tag、Release 或 CI。
+- npm 包：`@lzb354411/dsh-workspace-groups@0.1.0`，内置 `@deepseek-ai/dsh-client-ui-workspace@0.2.1-rc.5+wsg.3`。
+- fork 基座：官方 `0.2.1-rc.5`；运行标记 `0.2.1-rc.5+wsg.3`；分组层 `wsg-grouping-3`。
+- 构建：14 条锚点全部命中；产物 306223 字节，SHA256 `eef673fdb6515bb9f2d270aac7882d6c39179ce300253c32b0f4696bd9570964`。
+- 自动化：分组层 65 项、Host 19 项、构建检查 1 项、发布装配 1 项均通过。
+- 发布方式：GitHub Release 归档（ZIP + `install.bat`）。npm 渠道经两次实测不可用（DSH 要求同名副本包根 name 为官方名；alias 被丢弃，`bundledDependencies` 被 pnpm 忽略），已放弃并在 README 说明原因。
+- 测试区实测：归档安装后 Host 路由 200；页面实际加载 fork 客户端 306281 字节，三个运行标记齐全；`rollback.ps1` 能把 profile 还原到官方两条 bundle。
+- 仍未证明：F14 真机点击、连续 3 天稳定性。当前 desktop profile 未实装。
+
 ## 基线（不动一行代码时的事实）
 
 - 桌面端 DSH `0.2.1-rc.2` 侧栏工作区浏览器**工作正常**（我的浏览器页面实测：`[data-slot="sidebar.workspaces"]` 内有官方 `_9lTDKa_root`，列出 01-local-software / 02-agent-skills / 03-DSH-plugins）。
@@ -39,8 +50,8 @@
 - 任务 15（交付）✅ ｜ `README.md` 七节 + `install.bat`/`rollback.bat`（ASCII 启动器 + 带 BOM 的 `.ps1`）真跑通过 + 本地 commit `e92386a` ｜ 交付前发现并修掉 `rollback.bat` 被 cmd 按 GBK 拆坏的缺陷（详见 `NOTES.md`）
 - **待用户**：重启 DSH 后自己用一遍并给验收结论；临时产物是否清理（清单见 `ACCEPTANCE.md` 附三）；是否作废浏览器会话口令
 
-- 任务 16 🚧 2026-11-01 新功能 **F14：分组菜单里直接新建工作区**（用户点名：「分组和分组中会话过多时，新建工作区后拖动比较麻烦」）｜ 改：`src/patches/patches.mjs`（锚点 B 的 ctx 增 `renderSlot`/`wsgPick`；新增锚点 E1/E2 把 `createWorkspace` + `directoryFlowAvailable` 交给 SessionTree；共 **7 条 patch**）、`src/grouping/grouping.js`（组菜单 `wsg-add` 项 → `addws` 面板；组件 `WSG_AddWorkspaceFlow` 自实现 owner 端、复用官方 `sidebar.workspaces.directoryFlow` 槽位；成功即 `WSG_withMembership` 归组 + 展开该组）、`src/grouping/pick.pure.js`（新：`WSG_canAddWorkspace`/`WSG_failureText`/`WSG_expandBucket`）、`tools/build-fork.mjs`（REQUIRED_IDENTIFIERS +3）、`test/run-tests.mjs`（+I1–I4 纯函数与产物断言）｜ 自测：7 条锚点全命中 + 语法/标识符闸门通过；`--selftest` 与官方**逐字节一致**；`--check` 产物最新；`node test\run-tests.mjs` = **58 项通过 0 失败**；`node test\host-state.test.mjs` = 19 项通过；`tools/sync.mjs` 已同步进已装副本（客户端半边，**刷新即生效**）｜ 分组层版本串 `wsg-grouping-2` → **`wsg-grouping-3`**（真机可据此确认跑的是新代码）
-- 任务 16 的两个**关键取舍**（后人别改回去）：① **不复用官方 `WorkspacePickFlow`**：它在 `addOnly: true` 下只要 `open` 仍为 true 且 `flowBusy` 回落就会重新打开目录流，而用户取消时它不通知 owner → 放进"选一次就结束"的归组场景会**取消不掉、反复弹回**；我们只借官方**槽位**（同一套选文件夹 UI），open/busy/取消/错误四条线全在自己手里（取消 = 卸载组件）。② **浮层用 portal 挂到 body**：occupant 形态未知（Modal / 内联浮层 / Host 原生对话框都可能），塞进列表行会被行的布局带偏；`react-dom` 拿不到时退化为行内渲染。
+- 任务 16 🚧 2026-11-01 新功能 **F14：分组菜单里直接新建工作区**（用户点名：「分组和分组中会话过多时，新建工作区后拖动比较麻烦」）｜ 代码、构建与单测已完成，真机验收待做。
+- 任务 16 的两个**关键取舍**（后人别改回去）：① **不复用官方 `WorkspacePickFlow`**：它 pick 完会 `startSession`，而分组菜单只要求「新建并归组」；它的 `open` 又由 WorkspaceBrowser 的 `addRequested` 驱动，借过来会与官方添加入口互相污染开关状态。② **浮层用 portal 挂到 body**：occupant 形态未知（Modal / 内联浮层 / Host 原生对话框都可能），塞进列表行会被行的布局带偏；`react-dom` 拿不到时退化为行内渲染。
 - 任务 16 的验证通道事实（2026-11-01 由 `verify-live` 实测，报告 `VERIFY-2.md`）：**ego 浏览器无法免凭据进入本机 GUI** —— `GET /` 与 `/api` 均 401、`/login` 与 `/health` 404、错误 `?token=` 仍 401、401 页面上没有任何输入控件（"手动脉动登录"这条路根本不存在）；当年那条路靠读本机凭据签发 cookie，而该口令已于 2026-10-20 轮换作废、跳板 `jump.mjs` 已删 → 真机验证**必须由用户本人**在自己的浏览器里做（零口令风险）。
 
 - 任务 17 ✅ 2026-11-01 独立审查与修复 ｜ 审查员 `review-code`（报告 `REVIEW-2.md`）：**0 Critical / 2 Important / 6 Minor**，另外做了**产物 vs 官方原文逐行差分**（全文件恰好 8 个 hunk = 7 条 patch + 1 处注入段）→ 官方原有功能在文本层干净；**8 条全部处置**（逐条明细见 `ACCEPTANCE.md` 附一bis）｜ 两条 Important 都是"安全网缺口"：① **闸门②在产物里数标识符**，而本轮新增的 `createWorkspace`/`directoryFlowAvailable`/`renderSlot` 正是我们自己 patch 的 replace 文本提供的 → 计数恒真（审查员实测：把这名字从上游移除后构建仍 `exit 0`）→ 已改为**闸门②a 数官方原文**（主检查）+ **②b 数产物**（挡 patch 改坏官方段落）；修复后实测改名上游 → `exit 1` 并点名；② **三条失败归一 + 取消路径零断言、新静态断言恒真** → 抽出 `WSG_createdWorkspaceId` / `WSG_addWorkspaceStatus` 两个纯函数，新增 **J1**（反目标快照：产物相对官方原文**只少 3 行**，一条不多一条不少）、**J2**（锚点命中数独立重算，不依赖构建脚本）、**J4**（失效路径/取消语义结构锁）｜ Minor 六条：M-1 文案自我重复（`workspaceId` 缺失分支必现）、M-2 取消后仍在途的创建会归组、M-3 未接官方 `directoryBusy` 互斥、M-6 悬空 membership —— 四条已修；M-4 那条**错误的设计理由**（"官方 addOnly 取消会自动重开"）已按真实理由改写并同步更正 README；M-5 portal 按设计保留 + 注释说明 ｜ 自测：`build-fork` 全闸门通过、`--selftest` 逐字节一致、`node test\run-tests.mjs` = **64 项通过 0 失败**、`host-state` 19 项、`sync.mjs` 已同步
@@ -50,7 +61,7 @@
 
 - 任务 18 的**独立复核**（`verify-rc5`，报告 `VERIFY-3.md`，全程只读）：**锚点语义仍等价、实装一致** —— ① rc.2→rc.5 的全部 14 处官方改动都距最近锚点 **≥169 行**，7 条锚点 + 2 个插点的 ±20 行窗口**逐字节相同**（rc.5 L2776–L5356 ≡ rc.2 L2775–L5355）；② 官方那两类改动是「会话复用/草稿策略」（L1401–L1521）与「四个 CSS 模块哈希重写 + region 构建路径」（L1741–L2731，键名未变、我们自有层无哈希字面量）→ 都不在注入点作用域内；③ 21 个被依赖官方符号的出现次数 rc.2 ≡ rc.5；注入标识符作用域已核（`commitWorkspaceDrag` L3121 / `rootGroups` L3150 / `rowKeys` L3152 / `renderGroup` L3153 都在 patch B 插点 L3331 之前）；④ **5 份 `lib/client.js` 副本 SHA256 全为 `c794a548…`（305262 B）**、四处标记齐全、`file:` 全在实装侧、E1（禁止链接）无违规；⑤ `build-fork --check` 退出码 0（产物可复现）
 
-- 任务 19 ✅ 2026-11-15 **适配宿主 0.2.2-rc.3：恢复官方与分组的「新建工作区」入口**（用户报：「官方新建工作区和插件分组的新建工作区都不可见、不可用」，现场确认两个入口都不显示）｜ **根因（三条，全在官方 0.2.2 源码里定位）**：① 0.2.2 的 `dsh-client-ui-directory-picker-native` 把三处 directoryFlow 洞位改成**一次性事务注册**（`src/client/index.ts:32-45` 三层 `slots.inject` + 一个 generator 里 yield 三个 `slots.register`，注释：*Every declaration lifetime must be live before the set installs*），其中 `workspace.picker.directoryFlow` 是 0.2.2 新增、由官方 `registerFactory` 的 `children` 声明（`dsh-client-ui-workspace/src/client/index.ts:420-426`）—— rc.5 基座没有这个席位 → 三个洞位全空 → `directoryFlowAvailable` 恒 false → 官方「＋」与 `WSG_canAddWorkspace`（组菜单「新建工作区…」）**同时**不显示；② primitives 0.2.2 删了 `Menu.getAnchorRect`（`docs/upgrade-guide/v0.2.2-alpha.2/css-anchored-menus`），旧基座传它等于**没有锚点** → 选择菜单点开也看不见；③ `sidebar.session.row.leading` 在 0.2.2 是 `inline: true` 席位，基座漏了 → schedule 行首标记错位｜ **处置**：新增 `src/patches/adapt-0.2.2-rc.3.mjs` 共 7 条锚点（A1 factoryFlowSource、A2 factoryInjected、A3 WorkspacePickerFactory 组件、A4 `workspace.picker` Factory 席位 + 子洞位、B1 absentAnchor 兜底 ref、B2 Menu 改传 anchorRef、C1 leading inline），在 `patches.mjs` 末尾合并导出；探针版本串 → `0.2.1-rc.5+wsg.2`；`fork/package.json` 版本与 cordis peer（`~4.1.0`）同步｜ **验证**：`--selftest` 逐字节一致（232860 B / `bafd2d6e…`）、正式构建 **14 条锚点全部命中 1 次**、产物 306156 B / `de3a1e00…`、`--check` 一致、`run-tests` **64 项 0 失败**（J1 反目标快照按设计从「少 3 行」更新为「少 6 行」，新增 3 行逐条注明来源）、产物静态核对 13 项全 PASS（含代码内 `getAnchorRect` 0 处、三洞位齐全、`pick.directoryFlowAvailable === true` 未改坏）｜ **报告**：`ADAPT-0.2.2-rc.3.md`｜ **未做**：实装闭环（staging → `_packages` → pnpm install → 重启）留给下一步；基座仍 rc.5，若把 `src/upstream/` 换到 0.2.2 官方版需重取 upstream + 更新 `UPSTREAM_PIN` + 逐条重核 14 条锚点
+- 任务 19 🚧 2026-11-15 **适配宿主 0.2.2-rc.3：恢复官方与分组的「新建工作区」入口**（用户报：「官方新建工作区和插件分组的新建工作区都不可见、不可用」，现场确认两个入口都不显示）｜ 代码与构建完成，实装闭环与真机验收待做。
 
 ## 关键事实（供续跑，别重查）
 

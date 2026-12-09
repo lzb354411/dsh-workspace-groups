@@ -14,7 +14,7 @@
 - 一个工作区属于多个组（用户未选 C；理由：同一工作区重复出现会让改名/删除歧义）。
 - 完全替换官方列表三种视图（用户未选 C；保留为「不做什么」的一条硬界限）。
 
-**我替用户拍板的默认值（待确认项）**：
+**已定默认值**：
 - 组名允许重复、可以空名吗 → **不允许空名**（F2 验收）；重复**允许**（F12）。
 - 「未分组」区不可改名/不可删（F9）。
 - 只支持一层分组，不做组内套组。
@@ -36,7 +36,7 @@
 ## 过程记录
 
 - 2026-10-20 本项目从零建立（`项目：dsh-workspace-groups ｜ 模式：新建`）。两名只读调研员并行产出 `RECON-client-loader.md`、`RECON-ui-workspace.md`；asar 解包脚本 `%TEMP%\dsh-asar-study\asar-tool.mjs`（无依赖自研）。
-- 临时产物目录（待清理确认）：`%TEMP%\dsh-asar-study`、`%TEMP%\dsh-asar-recon1`、`%TEMP%\dsh-asar-recon2`。
+- 临时产物目录（历史记录，2026-10-20 交付时已清理）：`%TEMP%\dsh-asar-study`、`%TEMP%\dsh-asar-recon1`、`%TEMP%\dsh-asar-recon2`。
 
 ## 2026-10-20 探路实验（阶段 3 实现 · T1/T2）
 
@@ -88,7 +88,7 @@
 ### 交付完成（2026-10-20，用户验收通过）
 
 - **用户原话**：「验收通过，删除临时产物，新建github仓库并推送远端，作废口令。」
-- **远端仓库**：`https://github.com/lzb354411/dsh-workspace-groups`（**私有**；默认分支 `main`；SSH 推送）。为什么默认私有：仓库文档里有本机绝对路径与我的工作记录，公开与否应由用户明确决定 —— 想公开：`gh repo edit --visibility public --accept-visibility-change-consequences`。
+- **远端仓库**：`https://github.com/lzb354411/dsh-workspace-groups`（**公开**；默认分支 `main`；SSH 推送）。
 - **临时产物**：共 19 项已删（`%TEMP%` 下 7 个目录 + 12 个文件，约 38 MB），删除前逐个校验路径在 `%TEMP%` 之下。
 - **口令作废**：`.credentials.yaml` 删掉 `client-connection/browser-session` 一条（5 行）；其余 2 条记录 + 3 把 API Key 原样（解析校验通过）；备份 `.credentials.yaml.bak-20261020042657-before-token-rotation`（651 字节）。DSH 下次启动重新生成新口令，旧 token 立即失效（我此前签发的验证用 cookie 也随之作废）。
 - **本轮踩的两个坑（都实测）**：
@@ -192,8 +192,7 @@ const patchedFocus = function (this: HTMLElement, options) {
 
 ### 第五轮：补丁被实测证伪 + 已还原 + 交接（2026-10-21）
 - **用户复测：打上补丁后"还是跳"** → 我的第一个假设（远程插件吞掉官方 focus 复位）**被实测证伪**（至少不是全部）。按排障规矩：**不在旧假设上再打补丁**。
-- **已把插件逐字节还原成原版**（走 \estore.bat\ 同一条路径）：\7256DE3F81D886041291D6CC9C84103A60734D17F4D046EBC4E11A932F18FCBB\、245870 字节、\
-ode --check\ exit 0。**不留未验证成功的改动在别人的包里。**
-- 被停掉的诊断子代理**未污染目标文件**（已核：FIX 块在、DIAG 块不在、语法有效），只改过任务目录的 \README.md\。
-- **真凶仍未确认**，剩余三个待答问题：① 平板到底有没有加载到改动后的脚本（缓存/传输）；② 那个 focus 补丁在平板上 \ctive\ 是真还是假；③ 光标回跳前最后发生了什么事件。**方法（无痕标签页排除缓存 → 屏幕可见诊断层 → 本机模拟手机视口 → 上报上游）已写入交接文档。**
-- **交接文档**：\E:\DSH\03-DSH-plugins\2026-10-21-remote-web-ui-focus-patch\HANDOFF.md\（含已确凿结论表、证伪记录、下一步方案 A–D、两条实测坑）。
+- **已把插件逐字节还原成原版**（走 `restore.bat` 同一条路径）：`7256DE3F81D886041291D6CC9C84103A60734D17F4D046EBC4E11A932F18FCBB`、245870 字节、`node --check` exit 0。**不留未验证成功的改动在别人的包里。**
+- 被停掉的诊断子代理**未污染目标文件**（已核：FIX 块在、DIAG 块不在、语法有效），只改过任务目录的 `README.md`。
+- **真凶仍未确认**，剩余三个待答问题：① 平板到底有没有加载到改动后的脚本（缓存/传输）；② 那个 focus 补丁在平板上 `active` 是真还是假；③ 光标回跳前最后发生了什么事件。**方法（无痕标签页排除缓存 → 屏幕可见诊断层 → 本机模拟手机视口 → 上报上游）已写入交接文档。**
+- **交接文档**：`E:\DSH\03-DSH-plugins\2026-10-21-remote-web-ui-focus-patch\HANDOFF.md`（含已确凿结论表、证伪记录、下一步方案 A–D、两条实测坑）。

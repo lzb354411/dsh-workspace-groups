@@ -3,6 +3,7 @@
 > 一句话：**宿主升到 0.2.2-rc.3 后，官方「＋ 新建工作区」与分组「新建工作区…」两个入口一起消失了**，
 > 原因是 0.2.2 把目录流槽位改成了「三洞位一次性事务注册」，而 rc.5 基座只声明了其中两个。
 > 本轮补上第三个（`workspace.picker.directoryFlow`），并修掉同版本里被删除的 `Menu.getAnchorRect`。
+> 2026-12-09 更新：0.1.0 发布候选已完成；fork 运行标记为 `0.2.1-rc.5+wsg.3`，作为 bundled dependency 内置在 npm 插件包中。实装与真机验收状态见 `ACCEPTANCE.md`。
 
 ## 一、现象与证据
 
@@ -71,7 +72,7 @@ generator 一次都不跑 → 三处 occupant 全为 0 → 于是：
 ## 三、改法（全部落在 `src/patches/`，不改分组层、不改官方文案）
 
 新增 `src/patches/adapt-0.2.2-rc.3.mjs`（7 条锚点），由 `patches.mjs` 末尾合并导出；
-探针版本串同步 `+wsg.1 → +wsg.2`。
+探针版本串同步 `+wsg.1 → +wsg.3`（0.1.0 发布）。
 
 | 补丁 | 改什么 | 锚点（上游 rc.5） |
 |---|---|---|
@@ -83,7 +84,7 @@ generator 一次都不跑 → 三处 occupant 全为 0 → 于是：
 | B2 | `Menu` 的 `getAnchorRect` → `anchorRef: anchorRef ?? absentAnchor` | L2665-2666 `portal: true,` + `getAnchorRect` |
 | C1 | leading 子槽位补 `inline: true` | L5240 该子槽位 4 行 |
 
-`fork/package.json`：`version → 0.2.1-rc.5+wsg.2`，`peerDependencies.@deepseek-ai/cordis → ~4.1.0`（0.2.2 宿主的版本）。
+`fork/package.json`：包名保持 `@deepseek-ai/dsh-client-ui-workspace`，版本 `0.2.1-rc.5+wsg.3`，peer 为 `@deepseek-ai/dsh >=0.2.2-0 <0.3.0`；它随插件 npm 包一起内置，不单独发布。
 
 ## 四、验证
 
@@ -105,7 +106,7 @@ node test\run-tests.mjs                # ✅ 64 项通过 / 0 失败
 ## 五、待办（本轮未做，避免越界）
 
 1. **实装闭环**：本轮只改开发区并推送远端；`fork/lib/client.js` 要生效仍需按 README §二走
-   `staging → _packages\v1\ → pnpm install → 重启外壳`。判据：重启后 `globalThis.__wsgForkLoaded === "0.2.1-rc.5+wsg.2"`，
+   `staging → _packages\0.1.0\ → pnpm install → 重启外壳`。判据：重启后 `globalThis.__wsgForkLoaded === "0.2.1-rc.5+wsg.3"`，
    且页面里 `__wsgDiag.slotEntries("sidebar.workspaces.directoryFlow")` 非空。
 2. **基座升级**：本 fork 仍以 rc.5 为基座（`UPSTREAM_PIN` 未变）。若要把基座换到 0.2.2-rc.3 的官方
    client.js，需要重取 upstream（`tools/extract-upstream.mjs`）、更新 `UPSTREAM_PIN`、逐条重核 14 条锚点，
