@@ -13,6 +13,11 @@
 - 测试区实测：归档安装后 Host 路由 200；页面实际加载 fork 客户端 306281 字节，三个运行标记齐全；`rollback.ps1` 能把 profile 还原到官方两条 bundle。
 - 仍未证明：F14 真机点击、连续 3 天稳定性。当前 desktop profile 未实装。
 
+## 发布记录
+
+- 2026-12-09：`v0.1.0` 发布到 GitHub Release，资产 `dsh-workspace-groups-0.1.0.zip`（108192 字节，SHA256 `462fc0258247643b5b4a22f625a6d4a49bb5ecf26fa168d5dbd7280cf63d57f5`），tag `v0.1.0` 指向 `560d928`。
+- 收尾前本地与远端均为 `cd67c52`，代码无差异；本轮改动为修复、发布装配与文档收敛。
+
 ## 基线（不动一行代码时的事实）
 
 - 桌面端 DSH `0.2.1-rc.2` 侧栏工作区浏览器**工作正常**（我的浏览器页面实测：`[data-slot="sidebar.workspaces"]` 内有官方 `_9lTDKa_root`，列出 01-local-software / 02-agent-skills / 03-DSH-plugins）。

@@ -2,7 +2,7 @@
 
 给 DeepSeek Harness（DSH）侧栏的工作区列表加自定义分组。可以新建、重命名、删除和排序分组，把工作区拖进组或跨组移动，也可以从分组菜单直接新建工作区。工作区、会话和官方操作仍由 DSH 管理。
 
-当前发布版本：`0.1.0`。fork 运行标记为 `0.2.1-rc.5+wsg.3`。
+当前发布版本：`0.1.0`，见 [GitHub Release v0.1.0](https://github.com/lzb354411/dsh-workspace-groups/releases/tag/v0.1.0)。fork 运行标记为 `0.2.1-rc.5+wsg.3`。
 
 ## 安装
 
