@@ -13,10 +13,11 @@ const plugin = readJson(join(ROOT, 'plugin', 'package.json'))
 const fork = readJson(join(ROOT, 'fork', 'package.json'))
 
 assert.equal(plugin.name, '@lzb354411/dsh-workspace-groups')
-assert.equal(plugin.version, '0.1.0')
+assert.equal(plugin.version, '0.2.0')
 assert.notEqual(plugin.private, true)
 assert.equal(plugin.dependencies['@deepseek-ai/dsh-client-ui-workspace'], 'file:../fork')
-assert.equal(plugin.engines.dsh, '>=0.2.2-0 <0.3.0')
+assert.equal(plugin.engines.dsh, '^0.3.0-rc.1')
+assert.equal(plugin.peerDependencies['@deepseek-ai/dsh'], '^0.3.0-rc.1')
 assert.equal(plugin.dsh.manifestVersion, 1)
 assert.ok(plugin.dsh.capabilities.includes('fs:read'))
 assert.ok(plugin.dsh.capabilities.includes('fs:write'))
@@ -25,7 +26,11 @@ assert.ok(plugin.dsh.labels.includes('remote-access'))
 assert.ok(plugin.dsh.labels.includes('mirror'))
 
 assert.equal(fork.name, '@deepseek-ai/dsh-client-ui-workspace')
-assert.equal(fork.version, '0.2.1-rc.5+wsg.3')
+assert.equal(fork.version, '0.3.0-rc.1+wsg.4')
+assert.equal(fork.engines.dsh, '^0.3.0-rc.1')
+// 0.3.0 的客户端注入面：官方 0.3.0-rc.1 的 dsh.client.inject 共 14 项（含 session-status 与 context-menu）
+assert.ok(fork.dsh.client.inject.includes('@deepseek-ai/dsh-client-ui-context-menu'), 'fork 的客户端注入面要覆盖 0.3.0 的上下文菜单包')
+assert.ok(fork.dsh.client.inject.includes('@deepseek-ai/dsh-client-ui-session-status'), 'fork 的客户端注入面要覆盖 0.3.0 的会话状态包')
 assert.equal(fork.types, undefined)
 assert.deepEqual(Object.keys(fork.exports).sort(), ['.', './client', './package.json'])
 assert.ok(fork.files.includes('lib'))
@@ -41,10 +46,10 @@ try {
   })
   assert.equal(packed.status, 0, packed.stderr || packed.stdout)
 
-  const releaseRoot = join(out, 'dsh-workspace-groups-0.1.0')
+  const releaseRoot = join(out, 'dsh-workspace-groups-0.2.0')
   const releasePlugin = readJson(join(releaseRoot, 'dsh-workspace-groups', 'package.json'))
   assert.equal(releasePlugin.dependencies['@deepseek-ai/dsh-client-ui-workspace'], 'file:../dsh-workspace-groups-fork')
-  assert.ok(existsSync(join(out, 'dsh-workspace-groups-0.1.0.zip')), '应生成 GitHub Release 用的 ZIP')
+  assert.ok(existsSync(join(out, 'dsh-workspace-groups-0.2.0.zip')), '应生成 GitHub Release 用的 ZIP')
 
   for (const file of [
     'install.bat', 'install.ps1', 'rollback.bat', 'rollback.ps1', 'README.md', 'LICENSE', 'NOTICE.md',

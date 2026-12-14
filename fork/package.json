@@ -1,6 +1,6 @@
 {
   "name": "@deepseek-ai/dsh-client-ui-workspace",
-  "version": "0.2.1-rc.5+wsg.3",
+  "version": "0.3.0-rc.1+wsg.4",
   "description": "Modified DeepSeek Harness workspace sidebar client, bundled by @lzb354411/dsh-workspace-groups under the official module name.",
   "type": "module",
   "main": "lib/index.js",
@@ -33,7 +33,9 @@
         "@deepseek-ai/dsh-client-ui-layout",
         "@deepseek-ai/dsh-client-ui-renderer",
         "@deepseek-ai/dsh-client-ui-session",
-        "@deepseek-ai/dsh-client-ui-sidebar"
+        "@deepseek-ai/dsh-client-ui-session-status",
+        "@deepseek-ai/dsh-client-ui-sidebar",
+        "@deepseek-ai/dsh-client-ui-context-menu"
       ],
       "platform": "web"
     },
@@ -46,11 +48,11 @@
     "upstream": "https://github.com/deepseek-ai/deepseek-harness"
   },
   "peerDependencies": {
-    "@deepseek-ai/dsh": ">=0.2.2-0 <0.3.0"
+    "@deepseek-ai/cordis": "~4.2.0"
   },
   "engines": {
-    "dsh": ">=0.2.2-0 <0.3.0",
-    "node": ">=24.9.0"
+    "dsh": "^0.3.0-rc.1",
+    "node": ">=24.22.3"
   },
   "repository": {
     "type": "git",

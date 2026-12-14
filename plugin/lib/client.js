@@ -35,7 +35,7 @@ window.__ModuleLoader__.load({
 
     function apply(ctx) {
       const diag = {
-        version: "0.1.0",
+        version: "0.2.0",
         moduleProbe,
         /** 某个槽位当前有几条注册、各自的 priority 与 id。 */
         slotEntries: (slotKey) => {

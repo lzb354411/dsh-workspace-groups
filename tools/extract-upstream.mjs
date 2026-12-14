@@ -4,8 +4,12 @@
  *
  * 为什么需要它：本机原有的解包脚本 %TEMP%\dsh-asar-study\asar-tool.mjs **有偏移 bug**
  * （实测：它算出的数据区起点比真实值小 8 字节，导致每个文件都「开头少 8 字节、结尾多 8 字节」，
- * 例如 package.json 会变成以 `e": "@deepseek-ai/...` 开头）。本脚本按 asar 头部真实布局取字节，
- * 并用 asar 头部里自带的 integrity.hash 逐个校验 SHA256。
+ * 例如 package.json 会变成以 `e": "@deepseek-ai/...` 开头）。本脚本按 asar 头部真实布局取字节。
+ *
+ * 关于 integrity（2026-12-14 实测）：0.2.x 的 asar 头 `integrity.hash` 与被 Asar 化的字节一致；
+ * **0.3.0 起打包会重写这些字节**（重取出来的 client.js 首行是 `>`，package.json 首行是 `}`），
+ * 头部声明的 hash 与取出的字节**必然不一致**。因此本脚本把 integrity 比对改成**报告**，
+ * 不再因为它不一致就中止 —— 真正的护栏是 tools/build-fork.mjs 里的 UPSTREAM_PIN（SHA256 pin）。
  *
  * 用法（在项目根目录执行）：
  *   node tools/extract-upstream.mjs "<app.asar 路径>" [目标目录，默认 src/upstream]
@@ -67,7 +71,8 @@ try {
 		fs.readSync(fd, buf, 0, n.size, dataOffset + Number(n.offset));
 		const sha = sha256(buf);
 		const declared = n.integrity?.hash;
-		if (declared && declared !== sha) throw new Error(`${inner} 的 SHA256 与 asar 头部声明不符（取字节可能出错），已中止`);
+		// 0.3.0 起 asar 打包会重写字节，integrity 不再可信 —— 只报告，不中止（护栏在 build-fork 的 UPSTREAM_PIN）
+		const integrityNote = declared === void 0 ? "asar 未声明" : declared === sha ? "integrity 校验通过" : "integrity 与解出字节不一致（0.3.0 起打包会重写字节，属预期）";
 		const dest = path.join(outDir, outName);
 		if (fs.existsSync(dest)) {
 			const old = fs.readFileSync(dest);
@@ -78,7 +83,7 @@ try {
 			}
 		}
 		fs.writeFileSync(dest, buf);
-		console.log(`  ✓ ${outName}  ${buf.length} 字节  SHA256=${sha}  （来源 ${PKG_PREFIX}${inner}，integrity 校验 ${declared ? "通过" : "asar 未声明"}）`);
+		console.log(`  ✓ ${outName}  ${buf.length} 字节  SHA256=${sha}  （来源 ${PKG_PREFIX}${inner}，${integrityNote}）`);
 	}
 	console.log("");
 	console.log("用户现在要做什么：什么都不用做；升级 DSH 后重新跑本命令，再用 tools/build-fork.mjs 看锚点是否还命中。");

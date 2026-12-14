@@ -1,8 +1,11 @@
 # 组合补丁（本插件随身携带）
-# 停用内置 ui-workspace，插入本插件与官方同名副本。
-# 条目名必须保持官方名字：官方启动图中有多个包按这个名字 inject。
-- id: ui-workspace
-  disabled: true
+#
+# 0.3.0-rc.1 起 UI 条目名是 `ui-workspace` 还是别的，取决于宿主自己的组合层：
+# 老写法「先 disabled: true 掉 ui-workspace 再 insert 我们自己的两条」在条目名对不上时会整份补丁
+# 被拒（实测：`patch: entry "ui-workspace" not found`），于是连我们的插件行都不会插入。
+# 所以现在**只 insert，不禁用**：本插件所在的行按包名插入，fork 用官方模块名
+# （`@deepseek-ai/dsh-client-ui-workspace`）覆盖同名条目 —— 官方启动图里有多个包按这个名字 inject，
+# 包名必须逐字保持官方名。
 - insert:
     - id: dsh-workspace-groups
       name: '@lzb354411/dsh-workspace-groups'

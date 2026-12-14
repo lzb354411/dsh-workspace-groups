@@ -45,8 +45,9 @@ const GROUPING_DIR = path.join(ROOT, "src", "grouping");
 const GROUPING_ENTRY = path.join(GROUPING_DIR, "grouping.js");
 const PURE_SUFFIX = ".pure.js";
 const OUT = path.join(ROOT, "fork", "lib", "client.js");
-// 分组层插点（官方 v0.2.1-rc.5 L5350，实测全文唯一）——用 patch 表达，不硬编码行号
-const GROUPING_ANCHOR = "\t\texports.apply = apply;";
+// 分组层插点（官方 0.3.0-rc.1：`exports.apply=apply;` 全文唯一）——用 patch 表达，不硬编码行号。
+// 注入段放在它之前，因此分组层与官方 apply 同处 factory 作用域，可直接按名字用官方内部函数。
+const GROUPING_ANCHOR = "exports.apply=apply;";
 
 const args = process.argv.slice(2);
 const CHECK = args.includes("--check");
@@ -61,14 +62,17 @@ const UPSTREAM = upstreamArg
 
 /**
  * 上游哈希 pin（闸门一）：官方升级后，锚点可能「还在但语义已变」，这是最危险的静默失败。
- * 官方 v0.2.1-rc.5 = 232860 字节（2026-11-01 用 tools/extract-upstream.mjs 从 asar 重取，
- * asar integrity 校验通过；与「运维-DSH全量体检」项目独立提取的同一份副本 SHA256 逐字一致）。
+ * 官方 **0.3.0-rc.1** = 269615 字节（2026-12-14 用 tools/extract-upstream.mjs 从 app.asar 重取；
+ * 该产物是压缩后的格式，asar 头部的 integrity 与解出的字节不一致 —— 0.3.0 起 asar 打包会重写这些字节，
+ * 所以这里以「本机实装产物逐字一致 + SHA256 pin」为准，并以 **DSH 加固后的形态** 做二次比对：
+ * 与 `~\.dsh\profiles\desktop\node_modules\@deepseek-ai\dsh-client-ui-workspace\lib\client.js`
+ * 的官方原件（未注入分组层时的产物）必须落在这个 pin 上）。
  * 升级时按 src/patches/patches.mjs 的锚点清单重核后更新这里。
  */
 const UPSTREAM_PIN = {
-	version: "0.2.1-rc.5",
-	bytes: 232860,
-	sha256: "bafd2d6eea2f82674cc0606bec13fc891e44b42fb2ac973f01cb32c735d4062f"
+	version: "0.3.0-rc.1",
+	bytes: 269615,
+	sha256: "73c9ba05842d2f8334469a4a8f50659d48663e103e282126bdc0cf8d45785706"
 };
 
 /**
@@ -79,6 +83,8 @@ const UPSTREAM_PIN = {
  * 清单被两处使用：**闸门②a 数官方原文**（主检查，挡上游改名）与 **②b 数产物**（挡我们自己的 patch
  * 把官方那段删坏）。2026-11-01 之前只有 ②b，而"我们自己插进去的名字"会让它恒真 —— 见
  * assertUpstreamIdentifiers 的注释（REVIEW-2 的 I-1）。
+ * 例外：标了 `upstreamOnly: false` 的条目**本来就不在官方原文里**（是我们自己的补丁名），
+ * 只在 ②b 里数产物；②a 跳过它们（否则会误报「上游改名」）。
  */
 const REQUIRED_IDENTIFIERS = [
 	{
@@ -128,13 +134,19 @@ const REQUIRED_IDENTIFIERS = [
 	},
 	{
 		name: "directoryFlowAvailable",
-		why: "判据「sidebar.workspaces.directoryFlow 槽位确有 occupant」（官方「＋」按钮同源）；丢了会让菜单项在没有选择器可用时照常显示，点开一片空白",
+		why: "判据「sidebar.workspaces.directoryFlow 槽位确有 occupant」（官方「＋」按钮同源）；丢了会让菜单项在没有选择器可用时照常显示，点开一片空白。0.3.0 里它是 WorkspaceBrowser 的 props（由 `useDirectoryFlow` 派生的布尔值），不再是一个独立常量",
 		usedBy: "patches.mjs 锚点 E2 + grouping.js（WSG_canAddWorkspace 的入参）"
 	},
 	{
 		name: "renderSlot",
 		why: "槽位渲染器；分组层用它渲染官方目录流 occupant（选文件夹交互），丢了「新建工作区」无处渲染",
 		usedBy: "patches.mjs 锚点 B + grouping.js（WSG_AddWorkspaceFlow）"
+	},
+	{
+		name: "wsgPick",
+		why: "分组层「＋ 新建工作区…」的通道对象（createWorkspace / directoryFlowAvailable / setDirectoryBusy）；0.3.0 起它只以**我们自己的补丁**形式出现（E1/E2），官方原文里没有这个名字 —— 所以它只参与「闸门②b 产物侧」计数，不参与「②a 上游原文」",
+		usedBy: "patches.mjs 锚点 E1/E2 + grouping.js（ctx.wsgPick）",
+		upstreamOnly: false
 	}
 ];
 
@@ -294,7 +306,11 @@ function compose(sourceText, patchList) {
 }
 
 function syntaxGate(text) {
-	new vm.Script(text, { filename: "fork/lib/client.js" });
+	// 0.3.0 的官方产物首行是 `>`（打包时 Asar 重写留下的痕，浏览器端同样忽略这一行），
+	// 而 node:vm 会把首行当 CommonJS 代码解析 → 必须先去掉它，否则整份文件都「语法失败」。
+	// 只剥首行那一个 `>`（连同它后面的换行），其余字节原样交给解析器。
+	const head = text.startsWith(">\n") ? text.slice(2) : text.startsWith(">") ? text.slice(1) : text;
+	new vm.Script(head, { filename: "fork/lib/client.js" });
 }
 
 /**
@@ -341,9 +357,12 @@ function assertUpstreamPin(buf) {
 function assertUpstreamIdentifiers(upstreamText) {
 	// 只在**真代码**里计数（先去注释）：否则官方注释里写一句「deriveGroups …」也会被数到，把漂移盖住。
 	const codeText = stripComments(upstreamText);
-	const counts = REQUIRED_IDENTIFIERS.map((item) => ({ ...item, hits: codeText.split(item.name).length - 1 }));
+	const checked = REQUIRED_IDENTIFIERS.filter((item) => item.upstreamOnly !== false);
+	const counts = checked.map((item) => ({ ...item, hits: codeText.split(item.name).length - 1 }));
 	log("[闸门②a 标识符/上游] 官方原文里被依赖标识符的存在性（只数真代码，不算注释）：");
 	for (const item of counts) log(`  ${item.hits > 0 ? "✓" : "✗"} ${item.name}  ×${item.hits}`);
+	for (const item of REQUIRED_IDENTIFIERS.filter((item) => item.upstreamOnly === false))
+		log(`  · ${item.name} —— 我们自己的补丁名，不在官方原文里，留给闸门②b 数产物`);
 	const missing = counts.filter((item) => item.hits === 0);
 	if (missing.length === 0) return;
 	throw new Error(identifierFailure(missing, "官方原文里缺少被依赖标识符，构建中止（不动产物）：上游很可能把它们改名/删掉了"));

@@ -2,16 +2,16 @@
 
 给 DeepSeek Harness（DSH）侧栏的工作区列表加自定义分组。可以新建、重命名、删除和排序分组，把工作区拖进组或跨组移动，也可以从分组菜单直接新建工作区。工作区、会话和官方操作仍由 DSH 管理。
 
-当前发布版本：`0.1.0`，见 [GitHub Release v0.1.0](https://github.com/lzb354411/dsh-workspace-groups/releases/tag/v0.1.0)。fork 运行标记为 `0.2.1-rc.5+wsg.3`。
+当前开发版本：`0.2.0`（对应 DSH `0.3.0-rc.1`）。上一个发布版本是 `0.1.0`，见 [GitHub Release v0.1.0](https://github.com/lzb354411/dsh-workspace-groups/releases/tag/v0.1.0)。fork 运行标记为 `0.3.0-rc.1+wsg.4`。
 
 ## 安装
 
-需要 DSH `0.2.2` 线（建议 `0.2.2-rc.3` 或更新补丁版）、Node `>=24.9.0`，以及 PowerShell 7（`pwsh`）用于运行安装器与打包脚本。
+需要 DSH **`0.3.0-rc.1` 线**（`engines.dsh = "^0.3.0-rc.1"`，不再支持 `0.2.x` 宿主）、Node `>=24.22.3`，以及 PowerShell 7（`pwsh`）用于运行安装器与打包脚本。
 
-下载 GitHub Release 的 `dsh-workspace-groups-0.1.0.zip`，解压后双击 `install.bat`。脚本会：
+下载 GitHub Release（或本轮 `out/` 下）的 `dsh-workspace-groups-0.2.0.zip`，解压后双击 `install.bat`。脚本会：
 
 1. 备份 profile 配置和已有目标包。
-2. 把插件与 fork 复制到 `~\.dsh\profiles\desktop\_packages\0.1.0\`。
+2. 把插件与 fork 复制到 `~\.dsh\profiles\desktop\_packages\0.2.0\`。
 3. 把插件依赖改为实装侧相对路径 `file:../dsh-workspace-groups-fork`。
 4. 更新 profile 的 bundle 与 dependency，运行 `pnpm install --config.auto-install-peers=false`。
 
@@ -23,7 +23,7 @@ pwsh -NoProfile -File .\install.ps1 -WhatIf
 
 开发区路径不会写进 profile。`tools/sync.mjs` 只用于开发预览，刷新页面可见，但重启后可能被 `_packages` 中的旧版本还原。
 
-**验收状态**：`0.1.0` 已通过自动化测试、构建闸门与打包检查，并在隔离测试区按归档安装流程实测：Host 路由返回 200，页面实际加载的客户端为 fork 产物（306281 字节，`__wsgForkLoaded`、`__wsgGrouping.version`、`WSG_renderTree` 标记齐全）。**尚未完成**：F14 分组的「＋ 新建工作区…」真机点击、连续多日稳定性观察；当前 desktop profile 也未实装本版本。
+**验收状态**：`0.2.0` 已通过自动化测试（65 + 19 + 2 项）、构建闸门与打包检查，并做了两项不依赖浏览器的运行期核对（见 `ADAPT-0.3.0-rc.1.md` 第四节）。**尚未完成**：真机确认（重启后侧栏是否出现「＋ 新建分组」、`__wsgForkLoaded` 是否为 `0.3.0-rc.1+wsg.4`）；`0.2.1-rc.5+wsg.3` 之上的历史验收结论见 `ACCEPTANCE.md`。
 
 ## 使用
 
@@ -56,8 +56,8 @@ npm run package   # 生成 out/ 下的 GitHub Release ZIP，不执行发布
 构建链：
 
 ```text
-src/upstream/（官方 rc.5 逐字副本）
-+ src/patches/（14 条锚点，其中 7 条适配 DSH 0.2.2-rc.3）
+src/upstream/（官方 0.3.0-rc.1 逐字副本，压缩产物）
++ src/patches/（7 条核心锚点 + 1 条 0.3.0-rc.1 适配）
 + src/grouping/（分组层）
 → tools/build-fork.mjs
 → fork/lib/client.js
@@ -69,8 +69,9 @@ src/upstream/（官方 rc.5 逐字副本）
 
 ## 兼容与已知边界
 
-- 目标宿主为 DSH `0.2.2` 线。fork 基座仍是官方 `0.2.1-rc.5` 客户端，已补目录流三洞位、`Menu.anchorRef` 和行首席位适配。
-- 官方 0.2.2 的新上下文菜单与部分行尾席位仍按旧 Slot 路径工作，详见 `ADAPT-0.2.2-rc.3.md`。
+- 目标宿主为 DSH `0.3.0-rc.1` 线。fork 基座就是官方 `0.3.0-rc.1` 的客户端产物，0.2.2 时代的
+  `workspace.picker` 席位、`Menu.anchorRef`、行首 `inline` 三条适配已由官方自带并删除，详见 `ADAPT-0.3.0-rc.1.md`。
+- 官方 0.3.0 的工作区行「…」走 `ctx.contextMenus` 上下文菜单；分组项由分组层拼进同一份菜单清单。
 - 只支持单层分组，不做多设备或多人同步。
 - 两个窗口同时编辑时仍采用整份状态写回。重新获得焦点会刷新 Host 状态，但极短时间内的并发覆盖无法完全避免。
 - 状态路由只供 DSH 页面同源调用，并带自定义请求头。不要把 DSH Web 服务暴露到不受信网络，详见 `SECURITY.md`。
@@ -83,7 +84,8 @@ src/upstream/（官方 rc.5 逐字副本）
 | `PLAN.md` | 历史实施方案 |
 | `PROGRESS.md` | 开发时间线与当前快照 |
 | `ACCEPTANCE.md` | 历史验收与发布候选验证 |
-| `ADAPT-0.2.2-rc.3.md` | 宿主适配根因与补丁 |
+| `ADAPT-0.3.0-rc.1.md` | 本轮宿主适配根因与补丁（0.3.0-rc.1） |
+| `ADAPT-0.2.2-rc.3.md` | 上一轮宿主适配记录（fork 仍以 0.2.1-rc.5 为基座的时期） |
 | `REVIEW-1.md`、`REVIEW-2.md` | 独立审查与处置 |
 | `VERIFY-2.md`、`VERIFY-3.md` | 真机通道与基座迁移复核 |
 | `NOTES.md` | 决策、事故与排障留痕 |

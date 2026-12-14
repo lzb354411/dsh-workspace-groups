@@ -1,6 +1,6 @@
-﻿[CmdletBinding(SupportsShouldProcess = $true)]
+[CmdletBinding(SupportsShouldProcess = $true)]
 param(
-  [string]$Version = '0.1.0'
+[string]$Version = '0.2.0'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -53,6 +53,19 @@ $pluginManifest = Read-JsonFile (Join-Path $sourcePlugin 'package.json')
 $forkManifest = Read-JsonFile (Join-Path $sourceFork 'package.json')
 if ($pluginManifest.name -ne '@lzb354411/dsh-workspace-groups') { throw "插件包名不正确：$($pluginManifest.name)" }
 if ($forkManifest.name -ne '@deepseek-ai/dsh-client-ui-workspace') { throw "fork 包名不正确：$($forkManifest.name)" }
+if ($pluginManifest.version -ne $Version) { throw "插件包版本 $($pluginManifest.version) 与 -Version $Version 不一致（归档内版本对不上）" }
+
+# 宿主版本闸：0.2.0 起只支持 DSH 0.3.0-rc.1 线；装的宿主不对就当场停，别装完才发现插件被拒载
+$installRoot = if ($env:DSH_INSTALL_DIR) { Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $env:DSH_INSTALL_DIR)) } else { $null }
+if ($installRoot) {
+  $hostExe = Join-Path $installRoot 'DeepSeek Harness.exe'
+  if (Test-Path -LiteralPath $hostExe) {
+    $hostVersion = (Get-Item -LiteralPath $hostExe).VersionInfo.FileVersion
+    if ($hostVersion -and ($hostVersion -notlike '0.3.*')) {
+      throw "宿主版本 $hostVersion 不在本插件支持的范围内（需要 DSH 0.3.0-rc.1 及 0.3.x）。请先升级 DSH，或改用对应版本的插件归档。"
+    }
+  }
+}
 
 if (-not $PSCmdlet.ShouldProcess($profileDir, "安装 dsh-workspace-groups $Version 到实装侧")) { return }
 

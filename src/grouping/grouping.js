@@ -15,7 +15,7 @@
 
 const WSG_STATE_URL = "/dsh-workspace-groups/state";
 const WSG_COLLAPSE_KEY = "dsh.workspace.groups.view.v1";
-const WSG_VERSION = "wsg-grouping-3";
+const WSG_VERSION = "wsg-grouping-4";
 
 const WSG_TEXT = {
 	zh: {
@@ -705,6 +705,9 @@ function WSG_renderTree(ctx) {
 	const snapshot = WSG_useSnapshot();
 	const [ui, setUi] = react.useState(null);
 	const [groupDrag, setGroupDrag] = react.useState(null);
+	// 组头「…」按钮的锚点槽（0.3.0 的 Menu 只认 anchorRef）：每次渲染挂一个，回调 ref 往里写真实 DOM 节点。
+	// 用 lazy initializer 而不是在渲染里 new 对象 —— 否则每次渲染都是新对象，Menu 会被迫重算锚点。
+	const [wsgMount] = react.useState(() => ({ anchorRef: null }));
 	react.useEffect(() => {
 		WSG_boot();
 	}, []);
@@ -730,6 +733,10 @@ function WSG_renderTree(ctx) {
 		for (const section of ctx.rootGroups) rows.push(ctx.renderGroup(section, 0));
 		return rows;
 	}
+
+	// 分组层在 SessionTree 的渲染期被调用，官方给 SessionTree 的 props 里没有「当前渲染标识」，
+	// 所以这里把本次渲染的 DOM 槽挂到 ctx 上（ctx 是补丁 B 每次渲染现组装的对象字面量）。
+	ctx.wsgMount = wsgMount;
 
 	const closeUi = () => setUi(null);
 
@@ -920,7 +927,9 @@ function WSG_renderTree(ctx) {
 				onDragStart: isUngrouped
 					? void 0
 					: (event) => {
-							event.stopPropagation();
+							// 0.3.0 的工作区行靠 HTML5 拖放搬动；组头行不是工作区（没有官方 drop 处理器），
+							// 但**不能** stopPropagation：冒泡到 AnimatedRows 才会出现官方的拖拽预览/落点判定，
+							// 跨组投放依赖它（RECON §5）。
 							if (event.dataTransfer !== null && event.dataTransfer !== void 0) {
 								event.dataTransfer.effectAllowed = "move";
 								event.dataTransfer.setData("text/plain", "wsg-group:" + bucketKey);
@@ -930,7 +939,6 @@ function WSG_renderTree(ctx) {
 				onDragEnd: isUngrouped
 					? void 0
 					: (event) => {
-							event.stopPropagation();
 							// 松手在列表外 → 什么都不提交，顺序保持拖动前（F6）
 							setGroupDrag(null);
 						},
@@ -938,7 +946,8 @@ function WSG_renderTree(ctx) {
 					if (groupDrag !== null) {
 						if (isUngrouped || groupDrag.id === bucketKey) return;
 						event.preventDefault();
-						event.stopPropagation();
+						// 不 stopPropagation：官方 AnimatedRows 靠冒泡判定「拖到列表顶部」，而我们只接管
+						// 「落在组头」这一种目标（自己的 drop 里 preventDefault 即可，同一事件不影响上层监听）。
 						if (event.dataTransfer !== null && event.dataTransfer !== void 0) event.dataTransfer.dropEffect = "move";
 						const half = WSG_halfOf(event);
 						if (groupDrag.overKey !== bucketKey || groupDrag.half !== half) setGroupDrag(Object.assign({}, groupDrag, { overKey: bucketKey, half }));
@@ -947,7 +956,7 @@ function WSG_renderTree(ctx) {
 					const active = ctx.workspaceDrag;
 					if (active === null || active === void 0) return;
 					event.preventDefault();
-					event.stopPropagation();
+					// 同上：把事件留给官方列表容器，分组层只记「(组, 前后半)」这个投放目标。
 					if (event.dataTransfer !== null && event.dataTransfer !== void 0) event.dataTransfer.dropEffect = "move";
 					const half = WSG_halfOf(event);
 					if (active.over !== null && active.over !== void 0 && active.over.groupId === bucket.id && active.over.half === half) return;
@@ -956,6 +965,7 @@ function WSG_renderTree(ctx) {
 				onDrop: (event) => {
 					if (groupDrag !== null) {
 						event.preventDefault();
+						// 组自身排序：在组头松手就地提交，不让事件继续冒泡到官方 Worktree/行处理器。
 						event.stopPropagation();
 						commitGroupDrag(groupDrag, isUngrouped ? null : { id: bucketKey, half: WSG_halfOf(event) });
 						return;
@@ -963,7 +973,9 @@ function WSG_renderTree(ctx) {
 					const active = ctx.workspaceDrag;
 					if (active === null || active === void 0) return;
 					event.preventDefault();
-					event.stopPropagation();
+					// 工作区投放：必须 stopPropagation —— 否则官方 AnimatedRows 的 onDrop 会拿同一个
+					// `{id,half}` 再提交一次（同一个工作区既进组又被官方搬一次，界面与 Host 会打架）。
+					// 0.3.0 里上下文菜单项的 onSelect 同样走 commitWorkspaceDrag，两处都只认 first-commit 守卫。
 					ctx.commitWorkspaceDrag(active, { groupId: bucket.id, half: WSG_halfOf(event) });
 				},
 				children: [
@@ -1011,17 +1023,28 @@ function WSG_renderTree(ctx) {
 								},
 								portal: true,
 								closeOnPointerLeave: true,
-								anchor: react_jsx_runtime.jsx("button", {
-									type: "button",
-									className: Rows_module_css_default.iconButton,
-									"aria-label": text.actions,
-									onClick: (event) => {
-										event.stopPropagation();
-										setUi(menuOpen ? null : { kind: "menu", bucketKey });
-									},
-									children: react_jsx_runtime.jsx(_deepseek_ai_dsh_client_ui_primitives.IconEllipsisOutlineRegular, {})
-								})
-							})
+								// 0.3.0 的 primitives 只认 CSS 锚点：`anchorRef`（触发元素）或 `anchorPoint`（坐标），
+								// 旧的 `anchor: <ReactNode>` / `getAnchorRect` 都被删掉了。照官方 WorkspacePickFlow 的写法：
+								// anchorRef 取「组头自己那个「…」按钮」的 ref，拿不到就退到官方同款 absentAnchor
+								// （永不挂载的 ref → 菜单不显示，官方注释原话 "Without an owner-provided anchor, the menu remains hidden"）。
+								anchorRef: WSG_anchorRefOf(ctx) ?? void 0,
+								// onClose 在上面已经接成 closeUi（关闭时清理本地面板状态）
+							}),
+					// 触发按钮（官方 Menu 的 anchor 位置：0.3.0 改成「外部提供 anchorRef」，按钮本身由调用方渲染）
+					react_jsx_runtime.jsx("button", {
+						type: "button",
+						ref: (element) => {
+							WSG_setAnchorRef(ctx, element);
+						},
+						className: Rows_module_css_default.iconButton,
+						"aria-label": text.actions,
+						"aria-expanded": menuOpen,
+						onClick: (event) => {
+							event.stopPropagation();
+							setUi(menuOpen ? null : { kind: "menu", bucketKey });
+						},
+						children: react_jsx_runtime.jsx(_deepseek_ai_dsh_client_ui_primitives.IconEllipsisOutlineRegular, {})
+					})
 				]
 			},
 			rowKey
@@ -1108,6 +1131,74 @@ function WSG_safeT(t, key, fallback) {
 	}
 }
 
+// ─────────────────────────────────────────────────────────── Menu 锚点（0.3.0 只认 anchorRef / anchorPoint）
+
+/**
+ * 组头「…」按钮的 ref 槽：**每次渲染挂一个**（见 renderTree 里 `ctx.wsgMount`），
+ * 本函数只负责「怎么拿到 ref 对象」—— 0.3.0 的官方产物里有一个同款兜底 ref
+ * （`absentAnchor`，永不挂载），适配补丁把它别名为 `wsgAbsentAnchor`；
+ * 该适配没打上时（例如有人用 --allow-upstream-drift 试构建）退回一个自建的空 ref。
+ */
+let WSG_absentAnchorRef = null;
+
+function WSG_absentAnchor() {
+	if (WSG_absentAnchorRef === null) {
+		WSG_absentAnchorRef = typeof wsgAbsentAnchor !== "undefined" && wsgAbsentAnchor !== null ? wsgAbsentAnchor : react.useRef(null);
+	}
+	return WSG_absentAnchorRef;
+}
+
+/** 组头「…」按钮的锚点 ref；还没渲染出按钮时给官方同款兜底 ref（菜单宁可不显示，也不飘到左上角） */
+function WSG_anchorRefOf(ctx) {
+	const mounted = ctx === null || ctx === void 0 ? void 0 : ctx.wsgMount;
+	if (mounted !== null && mounted !== void 0 && mounted.anchorRef !== null && mounted.anchorRef !== void 0) return mounted.anchorRef;
+	return WSG_absentAnchor();
+}
+
+/** 组头「…」按钮的 callback ref：把真实 DOM 节点交给本次渲染的锚点槽 */
+function WSG_setAnchorRef(ctx, element) {
+	const mounted = ctx === null || ctx === void 0 ? void 0 : ctx.wsgMount;
+	if (mounted === null || mounted === void 0) return;
+	mounted.anchorRef = { current: element === void 0 ? null : element };
+}
+
+// ─────────────────────────────────────────────────────────── 工作区行「…」菜单：把分组项接进官方菜单
+
+/**
+ * 0.3.0 的工作区行「…」由两部分组成：① 行尾 `renderFactorySlot("contextMenu.button", …)` 的按钮；
+ * ② 按钮打开后由 `ctx.contextMenus` 的**全局**内容渲染器生成的菜单（官方 `ContextMenuContent` 里
+ * `content(menuTarget, dismiss)` 的返回值直接交给 `Menu`）。
+ *
+ * 分组项要出现在**同一个菜单**里，只需要让 `ProjectRow` 里那份菜单项清单多几条 —— 而那份清单就是
+ * 补丁 C 改的那处 `items:[…]`（后面紧跟 `portal:true,anchorRef:…`）。所以 C 把清单换成
+ * `WSG_composeMoveMenu([官方原样项],wsgWorkspaceId,t)`，D 在 `ProjectRow` 的函数体开头放一句
+ * `const{workspaceId:wsgWorkspaceId}=group;` 让分组层知道「这一行的」工作区 id。
+ *
+ * 为什么不改菜单内容函数：那里面还夹着 React hooks（`useId` / `useContextMenuOpener` / …），
+ * 一旦包一层 Wrapper 只走其中一个分支，hooks 顺序就会变（React 直接报错）。
+ * 也不逐字复制官方那几百行组装代码 —— 我们只**加**条目，官方条目原样保留。
+ */
+
+/**
+ * 分组项 + 官方项合成菜单清单。官方项原样保留（`wsg-move:` 前缀保证 id 不冲突）；
+ * 选中后调用方先问 `WSG.moveSelect`，由分组层自己消化并 `return`。
+ *
+ * 非「按工作区」视图（WSG_workspaceMode === false，即官方「按工作区树 / 单列表」）时原样返回，
+ * 官方菜单一个条目都不多。`WSG_moveMenuItems` 自己也是这么判的（双保险）。
+ *
+ * @param items 官方原来的菜单项数组（补丁 C 把它整段作为第一个实参传进来）
+ * @param workspaceId 当前工作区 id（由补丁 D 放出的 `wsgWorkspaceId`）
+ * @param t 官方 locale 函数
+ * @returns 菜单项数组
+ */
+function WSG_composeMoveMenu(items, workspaceId, t) {
+	const base = Array.isArray(items) ? items : [];
+	if (WSG_workspaceMode !== true) return base;
+	const moveItems = WSG_moveMenuItems(workspaceId, t);
+	if (moveItems.length === 0) return base;
+	return moveItems.concat(base);
+}
+
 // ─────────────────────────────────────────────────────────── 对外接口（被 patches.mjs 引用）
 
 const WSG = {
@@ -1118,7 +1209,8 @@ const WSG = {
 	moveMenuItems: WSG_moveMenuItems,
 	moveSelect: WSG_moveSelect,
 	state: WSG_state,
-	project: WSG_project
+	project: WSG_project,
+	composeMoveMenu: WSG_composeMoveMenu
 };
 
 try {

@@ -1,6 +1,6 @@
 {
   "name": "@lzb354411/dsh-workspace-groups",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Adds custom, collapsible groups to the DeepSeek Harness sidebar workspace list.",
   "type": "module",
   "exports": {
@@ -45,11 +45,11 @@
     "@deepseek-ai/dsh-client-ui-workspace": "file:../fork"
   },
   "peerDependencies": {
-    "@deepseek-ai/dsh": ">=0.2.2-0 <0.3.0"
+    "@deepseek-ai/dsh": "^0.3.0-rc.1"
   },
   "engines": {
-    "dsh": ">=0.2.2-0 <0.3.0",
-    "node": ">=24.9.0"
+    "dsh": "^0.3.0-rc.1",
+    "node": ">=24.22.3"
   },
   "repository": {
     "type": "git",

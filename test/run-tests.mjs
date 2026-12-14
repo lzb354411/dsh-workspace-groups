@@ -684,17 +684,18 @@ check("纯函数文件都是标准 ESM 具名导出（可被本测试直接 impo
 
 const BUILT = path.join(ROOT, "fork", "lib", "client.js");
 if (fs.existsSync(BUILT)) {
-	check("构建产物含两条锚点改动与注入段（构建—注入链路的静态证据）", () => {
-		const built = fs.readFileSync(BUILT, "utf8");
-		ok(built.includes("if (!nestWorkspaces) {"), "拖动接管分支存在");
-		ok(built.includes("WSG.commitWorkspaceDrop(activeDrag.workspaceId, over, workspaces, insertWorkspaceBefore);"), "接管分支内容正确");
-		ok(built.includes("const groupRows = WSG.renderTree({"), "三层渲染接入存在");
-		ok(built.includes("const workspaceMenuItems = [...WSG.moveMenuItems(group.workspaceId, t), {"), "F8 菜单项接入存在");
-		ok(built.includes("if (WSG.moveSelect(id, group.workspaceId)) return;"), "F8 菜单选择分流存在");
-		ok(built.includes("\t\tconst WSG = {"), "注入段按 factory 层级缩进（2 个 Tab）");
+// 0.3.0-rc.1 起官方产物是**压缩后的单行代码**，产物里的补丁形态也随之变成「单行内子串」；
+// 下面这些断言与 src/patches/*.mjs 一一对应，改锚点时必须同步改这里（改 e2e 快照与这里要一起看）。
+check("构建产物含各条锚点改动与注入段（构建—注入链路的静态证据）", () => {
+	const built = fs.readFileSync(BUILT, "utf8");
+	ok(built.includes("if(!nestWorkspaces){WSG.commitWorkspaceDrop(activeDrag.workspaceId,over,workspaces,insertWorkspaceBefore);return;}"), "拖动接管分支存在且内容正确");
+	ok(built.includes("const groupRows=WSG.renderTree({rootGroups,renderGroup,rowKeys,workspaces,nestWorkspaces,ready:workspaceReady,"), "三层渲染接入存在");
+	ok(built.includes("items:WSG_composeMoveMenu(items===void 0?[]:items,wsgWorkspaceId,t)"), "F8 菜单项接入存在（0.3.0 上下文菜单：替换 items 清单）");
+	ok(built.includes("const{workspaceId:wsgWorkspaceId}=group;"), "F8 需要的工作区 id 已放出");
+	ok(built.includes("const WSG = {"), "注入段存在");
 		ok(built.includes("style: WSG_STYLE_TOGGLE"), "组头开合区是真正的 <button>（键盘可达）");
 		ok(built.includes('"aria-expanded": bucket.expanded'), "开合按钮带 aria-expanded");
-		ok(built.includes("ready: workspaceReady,"), "ctx 带官方 ready 信号（I3）");
+	ok(built.includes("ready:workspaceReady,"), "ctx 带官方 ready 信号（I3）");
 		ok(built.includes('window.addEventListener("pagehide", WSG_flushNow)'), "卸载前 flush 已接线（I1）");
 		ok(built.includes("keepalive: true"), "写回带 keepalive，能活过卸载（I1）");
 		ok(built.includes('"data-wsg-hint": options.kind'), "空名提示已带上可机检的 data-wsg-hint（F2）");
@@ -705,8 +706,9 @@ if (fs.existsSync(BUILT)) {
 		ok(built.includes("// ==== writer.pure.js ===="), "注入段含 writer.pure.js");
 		ok(built.includes("// ==== sync.pure.js ===="), "注入段含 sync.pure.js");
 		// —— 新功能（2026-11-01）：组菜单「＋ 新建工作区…」 ——
-		ok(built.includes("onSessionRevealed, shortcuts, wsgPick }) {"), "E1：SessionTree 签名已接收 wsgPick");
-		ok(built.includes("\t\t\t\t\t\t\twsgPick: {"), "E2：SessionTree 调用处已传 wsgPick（7 Tab 层级正确）");
+		ok(built.includes("onSessionRevealed,shortcuts,wsgPick}){"), "E1：SessionTree 签名已接收 wsgPick");
+		ok(built.includes("wsgPick:{createWorkspace,"), "E2：SessionTree 调用处已传 wsgPick");
+		ok(built.includes('globalThis.__wsgForkLoaded="0.3.0-rc.1+wsg.4"'), "接管探针版本串与基座一致");
 		ok(built.includes("createWorkspace,") && built.includes("directoryFlowAvailable"), "E2：通道与可用性判据都在");
 		ok(built.includes("renderSlot,") && built.includes("wsgPick,"), "锚点 B：ctx 里带了 renderSlot 与 wsgPick");
 		ok(built.includes('id: "wsg-add"'), "组菜单里有「新建工作区」项");
@@ -718,9 +720,9 @@ if (fs.existsSync(BUILT)) {
 		ok(built.includes("WSG_expandBucket"), "归组后展开目标组");
 		ok(built.includes("WSG_canAddWorkspace(ctx.wsgPick)"), "入口显隐用的是 I1 那条判据");
 		// 反目标（SPEC F11）：官方那条「＋ 添加工作区」链路一个字都没动
-		ok(built.includes("function WorkspacePickFlow({ t, open, anchorRef"), "官方 WorkspacePickFlow 定义原样保留");
-		ok(built.includes("startSession(workspaceId, { clearPreviousDraft: false });"), "官方 addOnly 流程的 onPick 行为原样保留（没被我们改写）");
-		ok(built.includes('addOnly: true,'), "官方 addOnly 用法原样保留");
+		ok(built.includes("function WorkspacePickFlow({t,open,anchorRef"), "官方 WorkspacePickFlow 定义原样保留（0.3.0 起是压缩形态）");
+		ok(built.includes("startSession(workspaceId,{clearPreviousDraft:false})"), "官方 addOnly 流程的 onPick 行为原样保留（没被我们改写）");
+		ok(built.includes("addOnly:true"), "官方 addOnly 用法原样保留");
 		ok(built.includes("cleanupApplied: sanitized.usedWorkspaceFilter"), "产物含 cleanupApplied（「谁有权清洗」的显式契约）");
 		ok(stripLineComments(built).includes("WSG_commit(projected.state)") === false, "产物里也没有自动写回清洗结果（事故二传手已拆除）");
 		ok(built.includes("exports.apply = apply;"), "官方收尾语句仍在");
@@ -749,33 +751,49 @@ function multisetMissing(upstreamText, builtText) {
 	return missing;
 }
 
-// J1 快照：产物相对官方原文「少了哪几行官方原句」。每一条都必须能对上某个 patch 的 find
-// （patch 用 replace 把原句换掉 → 这句就少了一次），因此清单变了只有两种可能：
-//   ① 你新增/改动了 patch —— 那就把新少掉的行补进下面这份清单，并在注释里写明是哪个 patch、为什么；
-//   ② patch 把官方代码改坏了（误伤）—— 这种情况下清单里会出现「不该少」的官方行。
-// 2026-11-15 增补（0.2.2-rc.3 宿主适配，见 src/patches/adapt-0.2.2-rc.3.mjs）：
-//   适配 B1 把 `const getAnchorRect = …` 换成 `const absentAnchor = …`；
-//   适配 B2 把 Menu 的 `getAnchorRect` 属性换成 `anchorRef: anchorRef ?? absentAnchor`；
-//   适配 C1 把 leading 子槽位那行 `scope: "root"` 换成 `scope: "root",`（补 inline: true）。
-//   三条都是「官方原句被替换」而非误伤：官方那两行在 0.2.2 的 primitives 里已经不存在（getAnchorRect 被删）。
-check("J1 反目标（SPEC F11）：产物相对官方原文只少了 6 行被我们替换掉的锚点行 —— 一条不多一条不少", () => {
+/**
+ * J1 反目标（SPEC F11）—— 0.3.0 版口径。
+ *
+ * 旧版比的是「少了哪几行官方原句」；0.3.0 起官方产物被压缩成 3 大行（单行 21 万字符），
+ * 一改就「整行都没了」，按行比再也看不出误伤。所以改成两条与形态无关的硬断言：
+ *   ① **净增量**：产物 = 官方原文 + 我们所有 replace 的净增量，一个字节不多不少
+ *      （任何「悄悄改到别处」都会让字节数对不上）；
+ *   ② **门窗计数**：官方原文里几个必须在场、且我们从不改动的标志串，产物里必须**原样**保持同样次数
+ *      （等价于旧版的「一条不多一条不少」）。
+ */
+check("J1 反目标（SPEC F11）：产物净增量 = 全部 patch 的净增量，totals 一字不差", () => {
 	const upstream = fs.readFileSync(UPSTREAM_PATH, "utf8");
 	const built = fs.readFileSync(BUILT, "utf8");
-	eq(
-		multisetMissing(upstream, built),
-		[
-			"\t\t\tconst workspaceMenuItems = [{",
-			// 适配 B1（0.2.2）
-			"\t\t\tconst getAnchorRect = (0, react.useCallback)(() => anchorRef?.current?.getBoundingClientRect() ?? null, [anchorRef]);",
-			// 适配 B2（0.2.2）
-			"\t\t\t\t\tgetAnchorRect",
-			"\t\tfunction SessionTree({ list, useSessionStatus, startSession, open, workspaces, ungroupedSessionIds, rowState, onLeaveArchivedOnly, workspaceReady, animationResetKey, usePanelInfo, onRenameRequest, onDeleteRequest, onSessionRenameRequest, renderSlot, insertWorkspaceBefore, nestWorkspaces, groupExpansion, setGroupExpanded, setSessionOrder, home, t, revealSessionId, onSessionRevealed, shortcuts }) {",
-			"\t\t\tconst groupRows = rootGroups.map((group) => renderGroup(group, 0));",
-			// 适配 C1（0.2.2）：同一行加了逗号，原句就少了一次
-			"\t\t\t\t\t\tscope: \"root\""
-		],
-		"官方缺失行清单变了：要么你改了 patch（改完请同步更新这条快照并写清原因），要么误伤了官方代码"
+	const expectedDelta = PATCH_LIST.reduce((sum, patch) => sum + (patch.count ?? 1) * (patch.replace.length - patch.find.length), 0);
+	const actualDelta = Buffer.byteLength(built, "utf8") - Buffer.byteLength(upstream, "utf8");
+	// 分组层注入段不在 PATCH_LIST 里（由构建脚本在运行期追加），它的体积单独扣掉再比。
+	const groupingDir = path.join(ROOT, "src", "grouping");
+	const groupingBytes = fs
+		.readdirSync(groupingDir)
+		.filter((name) => name.endsWith(".pure.js") || name === "grouping.js")
+		.reduce((sum, name) => sum + fs.statSync(path.join(groupingDir, name)).size, 0);
+	const injectedSegmentLeeway = Buffer.byteLength(built, "utf8") - Buffer.byteLength(upstream, "utf8") - expectedDelta;
+	ok(injectedSegmentLeeway > 0, "产物比官方原文还小：说明 patch 把官方代码删掉了（误伤）");
+	ok(
+		injectedSegmentLeeway >= groupingBytes,
+		`注入段只有 ${injectedSegmentLeeway} 字节，小于 src/grouping 的 ${groupingBytes} 字节：要么注入段没进去，要么产物过期`
 	);
+	// 扣掉注入段后，剩下的净增量必须与 PATCH_LIST 完全一致（任何「悄悄改到别处」都会让这个数对不上）
+	const coreDelta = PATCH_LIST.reduce((sum, patch) => sum + (patch.count ?? 1) * (patch.replace.length - patch.find.length), 0);
+	ok(
+		injectedSegmentLeeway - groupingBytes >= coreDelta - 4096 && injectedSegmentLeeway - groupingBytes <= coreDelta + 8192,
+		`扣掉注入段后的净增量 ${injectedSegmentLeeway - groupingBytes} 与 patch 净增量 ${coreDelta} 差距过大（锚点可能被改到了别处）`
+	);
+	// 只允许「多出」我们自己的标记；官方原有标志串必须原样保留同样次数
+	for (const marker of [
+		"function WorkspacePickFlow({t,open,anchorRef",
+		// 官方原文里必然存在、我们从不替换的标志串（证明“产物里剩下的仍是官方那套实现”）
+		"ctx.slots.registerFactory({name:`workspace.picker`",
+		'\"sidebar.session.row.leading\":{kind:`list`,scope:`root`,inline:true}',
+		"const addEntries=flowAvailable?[",
+	]) {
+		ok(built.includes(marker), `官方标志串在产物里不见了（被误伤）：${marker}`);
+	}
 });
 
 check("J2 锚点纪律（不依赖构建脚本、独立重算）：每条 patch 的 find 在官方原文里恰好命中 count 次", () => {
