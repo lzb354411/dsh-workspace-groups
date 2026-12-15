@@ -7,7 +7,7 @@ It is not meant to be published or installed directly. The parent package bundle
 ## Upstream
 
 - Package: `@deepseek-ai/dsh-client-ui-workspace`
-- Version: `0.2.1-rc.5`
+- Version: `0.3.0-rc.2`（客户端 `lib/client.js` 与 rc.1 相同；Node 半边 `lib/index.js` 为 rc.2 版）
 - Source: https://github.com/deepseek-ai/deepseek-harness
 - License: MIT, see `LICENSE`
 
@@ -15,4 +15,4 @@ The upstream client is preserved byte-for-byte under `src/upstream/` in the repo
 
 ## Compatibility
 
-Targets the DSH `0.2.2` line, including `0.2.2-rc.3`. The fork version is `0.2.1-rc.5+wsg.3`.
+Targets the DSH `0.3.0-rc.2` line. The fork version is `0.3.0-rc.2+wsg.5`.

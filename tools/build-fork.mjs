@@ -70,7 +70,7 @@ const UPSTREAM = upstreamArg
  * 升级时按 src/patches/patches.mjs 的锚点清单重核后更新这里。
  */
 const UPSTREAM_PIN = {
-	version: "0.3.0-rc.1",
+	version: "0.3.0-rc.2",
 	bytes: 269615,
 	sha256: "73c9ba05842d2f8334469a4a8f50659d48663e103e282126bdc0cf8d45785706"
 };

@@ -40,14 +40,20 @@ const stamp = () => {
 
 const fd = fs.openSync(asarPath, "r");
 try {
-	// asar 头部真实布局（实测，见本文件说明）：u32@0=4、u32@4=pickle2 长度、JSON 从 16 开始、长度在 u32@12
+	// asar 头部真实布局（实测，见本文件说明）：u32@0=4、u32@4=pickle2 长度、u32@8=其长度减 4、
+	// u32@12=JSON 长度、JSON 从 16 开始。0.3.0-rc.1 时 u32@4 含 8 字节前缀、u32@8 含 4 字节前缀；
+	// 0.3.0-rc.2 实测 u32@8 = u32@4 - 4、JSON 长度就是 u32@12。两种形态都用「16 + u32@12」取数据区，
+	// 校验只要求各长度自洽。
 	const head = Buffer.alloc(16);
 	fs.readSync(fd, head, 0, 16, 0);
+	const payloadSize = head.readUInt32LE(4);
+	const headerSize = head.readUInt32LE(8);
 	const jsonLen = head.readUInt32LE(12);
 	const jsonBuf = Buffer.alloc(jsonLen);
 	fs.readSync(fd, jsonBuf, 0, jsonLen, 16);
 	const dataOffset = 16 + jsonLen;
-	if (dataOffset !== 8 + head.readUInt32LE(4)) throw new Error("asar 头部布局与假设不符，拒绝继续（换一版脚本再试）");
+	if (!(jsonLen <= headerSize && headerSize <= payloadSize && payloadSize > 8))
+		throw new Error("asar 头部布局与假设不符，拒绝继续（换一版脚本再试）");
 
 	const header = JSON.parse(jsonBuf.toString("utf8"));
 	let node = header;
@@ -58,7 +64,19 @@ try {
 	if (pkgMeta) {
 		const b = Buffer.alloc(pkgMeta.size);
 		fs.readSync(fd, b, 0, pkgMeta.size, dataOffset + Number(pkgMeta.offset));
-		const pkg = JSON.parse(b.toString("utf8"));
+		// 0.3.0-rc.2 实测：package.json 被重写成「首行一个 `}` + 换行 + 原文」且末尾丢了一个 `}`（同样是 asar 打包
+		// 重写留下的痕，与 client.js 首行 `>` 同类）。解析前剥掉残留首行，解析失败时再补回丢失的结尾 `}`。
+		const parseable = (text) => {
+			const t = text.replace(/^\r?\n/, "");
+			return t.startsWith("}") && t.slice(1).trimStart().startsWith("{") ? t.slice(1) : t;
+		};
+		const pkgText = parseable(b.toString("utf8"));
+		let pkg;
+		try {
+			pkg = JSON.parse(pkgText);
+		} catch {
+			pkg = JSON.parse(pkgText.replace(/\s*$/, "\n}"));
+		}
 		console.log(`[官方包] ${pkg.name}  version=${pkg.version}  license=${pkg.license}`);
 	}
 

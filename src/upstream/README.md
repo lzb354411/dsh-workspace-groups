@@ -3,17 +3,18 @@
 | 项 | 值 |
 |---|---|
 | 包名 | `@deepseek-ai/dsh-client-ui-workspace` |
-| 版本 | `0.2.1-rc.5`（2026-11-01 随宿主升级重取；此前为 `0.2.1-rc.2`） |
+| 版本 | `0.3.0-rc.2`（2026-12-15 随宿主升级重取；此前为 `0.3.0-rc.1`） |
 | 许可证 | MIT（版权归 DeepSeek Harness 官方；`fork/LICENSE` 保留原文） |
 | 取自 | `C:\Users\<用户>\AppData\Local\Programs\DeepSeek Harness\resources\app.asar` → 包路径 `dsh/node_modules/@deepseek-ai/dsh-client-ui-workspace/` |
-| 取用日期 | 2026-11-01（首次取用于 2026-10-20） |
+| 取用日期 | 2026-12-15（首次取用于 2026-10-20） |
 
 | 本目录文件 | 来源（asar 内路径） | 字节数 | SHA256 |
 |---|---|---|---|
-| `ui-workspace.client.js` | `lib/client.js` | 232860 | `bafd2d6eea2f82674cc0606bec13fc891e44b42fb2ac973f01cb32c735d4062f` |
-| `ui-workspace.index.js` | `lib/index.js` | 453 | `e6cdc4b725585354102a5c4598c9d8c79d6abac62d7979c09919821716370438` |
+| `ui-workspace.client.js` | `lib/client.js` | 269615 | `73c9ba05842d2f8334469a4a8f50659d48663e103e282126bdc0cf8d45785706` |
+| `ui-workspace.index.js` | `lib/index.js` | 638 | `8162209687aaaeac7a976011fac027dc838acb6453e3bff515dd4d5f9474108e` |
 
-rc.2 那一版留在同目录 `ui-workspace.client.js.bak-20261101-155616`（232747 B / SHA256 `4dd7f3c5…60dc17`），便于对照锚点行号漂移。
+`lib/client.js` 与 0.3.0-rc.1 **逐字节相同**；rc.2 的变化只在 `lib/index.js`（新增 `Config`/`recentViewLimit`）。
+旧版副本留在同目录 `*.bak-*`，便于对照锚点行号漂移。
 
 两个文件都是**逐字副本（一个字节都没改）**：实测 SHA256 与 asar 头部自带的 `integrity.hash` 完全一致
 （`fork/LICENSE` = 官方 `LICENSE`，1065 字节，SHA256 `ebb4f09972aee8608be255debaf78451a68e95c290f55c240dec2ecfa16ea6be`）。

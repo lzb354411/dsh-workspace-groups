@@ -708,7 +708,7 @@ check("构建产物含各条锚点改动与注入段（构建—注入链路的�
 		// —— 新功能（2026-11-01）：组菜单「＋ 新建工作区…」 ——
 		ok(built.includes("onSessionRevealed,shortcuts,wsgPick}){"), "E1：SessionTree 签名已接收 wsgPick");
 		ok(built.includes("wsgPick:{createWorkspace,"), "E2：SessionTree 调用处已传 wsgPick");
-		ok(built.includes('globalThis.__wsgForkLoaded="0.3.0-rc.1+wsg.4"'), "接管探针版本串与基座一致");
+		ok(built.includes('globalThis.__wsgForkLoaded="0.3.0-rc.2+wsg.5"'), "接管探针版本串与基座一致");
 		ok(built.includes("createWorkspace,") && built.includes("directoryFlowAvailable"), "E2：通道与可用性判据都在");
 		ok(built.includes("renderSlot,") && built.includes("wsgPick,"), "锚点 B：ctx 里带了 renderSlot 与 wsgPick");
 		ok(built.includes('id: "wsg-add"'), "组菜单里有「新建工作区」项");
